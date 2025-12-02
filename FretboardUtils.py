@@ -320,6 +320,11 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             # Create the loft feature - it will automatically join with the fretboard
             loftFeature = lofts.add(loftInput)
 
+            # Hide the arc sketches to clean up the view
+            # (Construction planes don't have a settable isVisible property)
+            nutSketch.isVisible = False
+            bridgeSketch.isVisible = False
+
         except Exception as e:
             app.log(f'Warning: Could not apply fretboard radius: {str(e)}\n{traceback.format_exc()}')
 
