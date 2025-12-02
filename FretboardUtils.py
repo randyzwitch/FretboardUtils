@@ -13,7 +13,7 @@ from .constants import (
     FRETBOARD_THICKNESS_CM,
     UNIT_IMPERIAL, UNIT_METRIC, UNIT_NONE
 )
-from .unit_utils import cm_to_inches, inches_to_cm, convert_value_for_display, get_unit_label
+from .unit_utils import convert_value_for_display, get_unit_label
 
 # Initialize the global variables for the Application and UserInterface objects.
 app = adsk.core.Application.get()
@@ -335,87 +335,46 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
             cmd = args.command
             inputs = cmd.commandInputs
 
-            # Add unit toggle at the top (default to imperial)
-            unit_toggle = inputs.addBoolValueInput('use_imperial', 'Use Imperial Units', True, '', True)
+            # Detect document units
+            design = adsk.fusion.Design.cast(app.activeProduct)
+            units_mgr = design.unitsManager
+            default_length_units = units_mgr.defaultLengthUnits
 
-            # Create input fields with default values (imperial by default)
-            # Note: Values need to be in cm (Fusion's internal units), but displayed in inches
+            # Determine if using imperial (inches) or metric (cm/mm)
+            use_imperial = default_length_units in ['in', 'ft']
+            unit_type = UNIT_IMPERIAL if use_imperial else UNIT_METRIC
+
+            # Add informational text showing detected units
+            unit_info = inputs.addTextBoxCommandInput('unit_info', '',
+                f'Using document units: {default_length_units}', 1, True)
+            unit_info.isFullWidth = True
+
+            # Create input fields with default values matching document units
+            # Note: Values are stored in cm (Fusion's internal units), but displayed in document units
             nut_width_input = inputs.addValueInput('nut_width', 'Nut Width',
                                'cm', adsk.core.ValueInput.createByReal(DEFAULT_NUT_WIDTH_IN * CM_PER_INCH))
-            nut_width_input.unitType = UNIT_IMPERIAL
+            nut_width_input.unitType = unit_type
 
             bridge_spacing_input = inputs.addValueInput('bridge_spacing', 'Bridge Spacing',
                                'cm', adsk.core.ValueInput.createByReal(DEFAULT_BRIDGE_SPACING_IN * CM_PER_INCH))
-            bridge_spacing_input.unitType = UNIT_IMPERIAL
+            bridge_spacing_input.unitType = unit_type
 
             inputs.addIntegerSpinnerCommandInput('num_frets', 'Number of Frets',
                                                 MIN_FRETS, MAX_FRETS, FRET_SPINNER_STEP, DEFAULT_NUM_FRETS)
 
             scale_length_input = inputs.addValueInput('scale_length', 'Scale Length',
                                'cm', adsk.core.ValueInput.createByReal(DEFAULT_SCALE_LENGTH_IN * CM_PER_INCH))
-            scale_length_input.unitType = UNIT_IMPERIAL
+            scale_length_input.unitType = unit_type
 
             fretboard_radius_input = inputs.addValueInput('fretboard_radius', 'Fretboard Radius',
                                'cm', adsk.core.ValueInput.createByReal(DEFAULT_FRETBOARD_RADIUS_IN * CM_PER_INCH))
-            fretboard_radius_input.unitType = UNIT_IMPERIAL
-
-            # Connect to the input changed event to handle unit switching
-            onInputChanged = FretboardCommandInputChangedHandler()
-            cmd.inputChanged.add(onInputChanged)
-            handlers.append(onInputChanged)
+            fretboard_radius_input.unitType = unit_type
 
             # Connect to the execute event
             onExecute = FretboardCommandExecuteHandler()
             cmd.execute.add(onExecute)
             # Keep the handler referenced so it doesn't get garbage collected
             handlers.append(onExecute)
-
-        except:  #pylint:disable=bare-except
-            app.log(f'Failed:\n{traceback.format_exc()}')
-
-
-class FretboardCommandInputChangedHandler(adsk.core.InputChangedEventHandler):
-    """Handler for when an input value changes."""
-
-    def __init__(self):
-        super().__init__()
-
-    def notify(self, args):
-        try:
-            cmd = args.command
-            inputs = cmd.commandInputs
-            changed_input = args.input
-
-            # Check if the unit toggle was changed
-            if changed_input.id == 'use_imperial':
-                use_imperial = inputs.itemById('use_imperial').value
-
-                # Get current values
-                nut_width_input = inputs.itemById('nut_width')
-                bridge_spacing_input = inputs.itemById('bridge_spacing')
-                scale_length_input = inputs.itemById('scale_length')
-                fretboard_radius_input = inputs.itemById('fretboard_radius')
-
-                if use_imperial:
-                    # Convert cm to inches
-                    nut_width_input.value = cm_to_inches(nut_width_input.value)
-                    nut_width_input.unitType = UNIT_IMPERIAL
-                    bridge_spacing_input.value = cm_to_inches(bridge_spacing_input.value)
-                    bridge_spacing_input.unitType = UNIT_IMPERIAL
-                    scale_length_input.value = cm_to_inches(scale_length_input.value)
-                    scale_length_input.unitType = UNIT_IMPERIAL
-                    fretboard_radius_input.value = cm_to_inches(fretboard_radius_input.value)
-                    fretboard_radius_input.unitType = UNIT_IMPERIAL
-                else:
-                    # Convert inches to cm
-                    nut_width_input.value = inches_to_cm(nut_width_input.value)
-                    nut_width_input.unitType = UNIT_METRIC
-                    bridge_spacing_input.value = inches_to_cm(bridge_spacing_input.value)
-                    bridge_spacing_input.unitType = UNIT_METRIC
-                    scale_length_input.value = inches_to_cm(scale_length_input.value)
-                    scale_length_input.unitType = UNIT_METRIC
-                    fretboard_radius_input.value = inches_to_cm(fretboard_radius_input.value)
-                    fretboard_radius_input.unitType = UNIT_METRIC
 
         except:  #pylint:disable=bare-except
             app.log(f'Failed:\n{traceback.format_exc()}')
@@ -432,8 +391,11 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
             cmd = args.command
             inputs = cmd.commandInputs
 
-            # Check if using imperial units (for display only)
-            use_imperial = inputs.itemById('use_imperial').value
+            # Detect document units for display
+            design = adsk.fusion.Design.cast(app.activeProduct)
+            units_mgr = design.unitsManager
+            default_length_units = units_mgr.defaultLengthUnits
+            use_imperial = default_length_units in ['in', 'ft']
 
             # Get the input values - these are ALWAYS in cm internally regardless of display
             # The .value property returns values in Fusion's internal units (cm)
