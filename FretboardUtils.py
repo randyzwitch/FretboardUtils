@@ -60,30 +60,34 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     # Helper function to add or update a parameter
     def add_or_update_param(name, value_cm, unit, comment):
         try:
-            # Convert cm to inches for display if unit is 'in'
-            if unit == 'in':
-                value_to_store = value_cm / 2.54
-                unit_str = 'in'
-            elif unit == '':
+            # ValueInput.createByReal() always expects values in Fusion's internal units (cm)
+            # The unit parameter is only for display purposes
+            # So we always pass value_cm directly, regardless of the display unit
+            if unit == '':
                 # No unit (for count values)
                 value_to_store = value_cm
                 unit_str = ''
+            elif unit == 'in':
+                # Value stays in cm, but display as inches
+                value_to_store = value_cm
+                unit_str = 'in'
             else:
+                # Display as cm
                 value_to_store = value_cm
                 unit_str = 'cm'
 
             existing_param = params.itemByName(name)
             if existing_param:
-                # Set just the numeric value in the expression
+                # Set the value in cm (internal units)
                 existing_param.expression = str(value_to_store)
-                # Set the unit separately in the unit field
+                # Set the unit for display
                 if unit_str:
                     existing_param.unit = unit_str
                 return existing_param
             else:
-                # Create ValueInput with just the numeric value
+                # Create ValueInput with value in cm (internal units)
                 valueInput = adsk.core.ValueInput.createByReal(value_to_store)
-                # Add parameter with the unit specified
+                # Add parameter with the unit specified for display
                 new_param = params.add(name, valueInput, unit_str if unit_str else '', comment)
                 return new_param
         except Exception as e:
@@ -93,12 +97,12 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             try:
                 existing_param = params.itemByName(name)
                 if existing_param:
-                    if unit == 'in':
-                        value_to_store = value_cm / 2.54
-                        unit_str = 'in'
-                    elif unit == '':
+                    if unit == '':
                         value_to_store = value_cm
                         unit_str = ''
+                    elif unit == 'in':
+                        value_to_store = value_cm
+                        unit_str = 'in'
                     else:
                         value_to_store = value_cm
                         unit_str = 'cm'
