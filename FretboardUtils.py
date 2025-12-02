@@ -117,8 +117,6 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         for i, fret_pos in enumerate(fret_positions, start=1):
             param_name = f'fret_{i}_position'
             add_or_update_param(param_name, fret_pos, UNIT_IMPERIAL, f'Fret {i} distance from nut')
-
-        app.log(f'Successfully created {number_of_frets + 5} parameters')
     except Exception as e:
         app.log(f'Error creating parameters: {str(e)}\n{traceback.format_exc()}')
 
