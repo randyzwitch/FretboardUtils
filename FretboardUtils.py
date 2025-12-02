@@ -137,10 +137,11 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     lines = sketch.sketchCurves.sketchLines
 
     # Add centerline along X axis (construction line)
-    # Fretboard extends in negative X direction (body to the left)
+    # Centerline extends the full scale length from nut (0) to bridge saddle (-scale_length)
+    # This goes beyond the last fret, representing the actual scale length
     centerline = lines.addByTwoPoints(
         adsk.core.Point3D.create(0, 0, 0),
-        adsk.core.Point3D.create(-last_fret_distance, 0, 0)
+        adsk.core.Point3D.create(-scale_length, 0, 0)
     )
     centerline.isConstruction = True
 
