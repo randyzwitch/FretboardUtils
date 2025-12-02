@@ -203,13 +203,42 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     # Now add fret lines to the sketch (after extrusion, so they appear as reference lines)
     # Fret lines are perpendicular to the centerline, across the width (Z direction)
     # Fret positions are negative X (body to the left)
-    for fret_pos in fret_positions:
+    # Use the named parameters to make the fret positions parametric
+    for i, fret_pos in enumerate(fret_positions, start=1):
         width_at_fret = nut_width + (string_spacing_at_bridge - nut_width) * (fret_pos / scale_length)
+
+        # Get the parameter we created earlier
+        fret_param = params.itemByName(f'fret_{i}_position')
+
+        # Create the fret line
         fret_line = lines.addByTwoPoints(
             adsk.core.Point3D.create(-fret_pos, 0, -width_at_fret / 2),
             adsk.core.Point3D.create(-fret_pos, 0, width_at_fret / 2)
         )
         fret_line.isConstruction = True
+
+        # Add a dimension constraint to tie the fret line position to the parameter
+        # This makes the fret position parametric - changing the parameter will update the geometry
+        if fret_param:
+            try:
+                # Get one of the endpoints of the fret line to dimension from
+                start_point = fret_line.startSketchPoint
+                # Get the origin point (nut position)
+                origin = sketch.originPoint
+
+                # Add a linear dimension from origin to the fret line along X axis
+                # The dimension value will be driven by the fret parameter
+                dim = sketch.sketchDimensions.addDistanceDimension(
+                    origin,
+                    start_point,
+                    adsk.fusion.DimensionOrientations.AlignedDimensionOrientation,
+                    adsk.core.Point3D.create(-fret_pos, 0, width_at_fret / 2 + 0.5)
+                )
+                # Drive this dimension with the parameter
+                dim.parameter.expression = f'fret_{i}_position'
+            except Exception as e:
+                # Log but don't fail if dimension creation fails
+                app.log(f'Warning: Could not create parametric dimension for fret {i}: {str(e)}')
 
     # Apply fretboard radius if specified
     if fretboard_radius > 0:
