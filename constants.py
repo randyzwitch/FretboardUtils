@@ -1,0 +1,24 @@
+"""Constants and default values for fretboard generation."""
+
+# Unit conversion
+CM_PER_INCH = 2.54
+
+# Default fretboard parameters (in inches, will be converted to cm)
+DEFAULT_NUT_WIDTH_IN = 1.75
+DEFAULT_BRIDGE_SPACING_IN = 2.125
+DEFAULT_SCALE_LENGTH_IN = 25.5
+DEFAULT_FRETBOARD_RADIUS_IN = 12.0
+DEFAULT_NUM_FRETS = 22
+
+# Fret range constraints
+MIN_FRETS = 1
+MAX_FRETS = 30
+FRET_SPINNER_STEP = 1
+
+# Fretboard geometry
+FRETBOARD_THICKNESS_CM = 0.6
+
+# Unit display labels
+UNIT_IMPERIAL = 'in'
+UNIT_METRIC = 'cm'
+UNIT_NONE = ''

@@ -3,9 +3,17 @@
 import traceback
 import adsk.core
 import adsk.fusion
-# import adsk.cam
 
 from .fret_calculations import calculate_fret_positions
+from .constants import (
+    CM_PER_INCH,
+    DEFAULT_NUT_WIDTH_IN, DEFAULT_BRIDGE_SPACING_IN, DEFAULT_SCALE_LENGTH_IN,
+    DEFAULT_FRETBOARD_RADIUS_IN, DEFAULT_NUM_FRETS,
+    MIN_FRETS, MAX_FRETS, FRET_SPINNER_STEP,
+    FRETBOARD_THICKNESS_CM,
+    UNIT_IMPERIAL, UNIT_METRIC, UNIT_NONE
+)
+from .unit_utils import cm_to_inches, inches_to_cm, convert_value_for_display, get_unit_label
 
 # Initialize the global variables for the Application and UserInterface objects.
 app = adsk.core.Application.get()
@@ -45,18 +53,18 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             # ValueInput.createByReal() always expects values in Fusion's internal units (cm)
             # The unit parameter is only for display purposes
             # So we always pass value_cm directly, regardless of the display unit
-            if unit == '':
+            if unit == UNIT_NONE:
                 # No unit (for count values)
                 value_to_store = value_cm
-                unit_str = ''
-            elif unit == 'in':
+                unit_str = UNIT_NONE
+            elif unit == UNIT_IMPERIAL:
                 # Value stays in cm, but display as inches
                 value_to_store = value_cm
-                unit_str = 'in'
+                unit_str = UNIT_IMPERIAL
             else:
                 # Display as cm
                 value_to_store = value_cm
-                unit_str = 'cm'
+                unit_str = UNIT_METRIC
 
             existing_param = params.itemByName(name)
             if existing_param:
@@ -70,7 +78,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
                 # Create ValueInput with value in cm (internal units)
                 valueInput = adsk.core.ValueInput.createByReal(value_to_store)
                 # Add parameter with the unit specified for display
-                new_param = params.add(name, valueInput, unit_str if unit_str else '', comment)
+                new_param = params.add(name, valueInput, unit_str if unit_str else UNIT_NONE, comment)
                 return new_param
         except Exception as e:
             # Log the error for debugging
@@ -79,15 +87,15 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             try:
                 existing_param = params.itemByName(name)
                 if existing_param:
-                    if unit == '':
+                    if unit == UNIT_NONE:
                         value_to_store = value_cm
-                        unit_str = ''
-                    elif unit == 'in':
+                        unit_str = UNIT_NONE
+                    elif unit == UNIT_IMPERIAL:
                         value_to_store = value_cm
-                        unit_str = 'in'
+                        unit_str = UNIT_IMPERIAL
                     else:
                         value_to_store = value_cm
-                        unit_str = 'cm'
+                        unit_str = UNIT_METRIC
 
                     existing_param.expression = str(value_to_store)
                     if unit_str:
@@ -99,16 +107,16 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
 
     # Add main fretboard parameters (values in cm, converted to inches for display)
     try:
-        add_or_update_param('nut_width', nut_width, 'in', 'Nut width')
-        add_or_update_param('bridge_spacing', string_spacing_at_bridge, 'in', 'Bridge spacing')
-        add_or_update_param('scale_length', scale_length, 'in', 'Scale length')
-        add_or_update_param('fretboard_radius', fretboard_radius, 'in', 'Fretboard radius')
-        add_or_update_param('number_of_frets', number_of_frets, '', 'Number of frets')
+        add_or_update_param('nut_width', nut_width, UNIT_IMPERIAL, 'Nut width')
+        add_or_update_param('bridge_spacing', string_spacing_at_bridge, UNIT_IMPERIAL, 'Bridge spacing')
+        add_or_update_param('scale_length', scale_length, UNIT_IMPERIAL, 'Scale length')
+        add_or_update_param('fretboard_radius', fretboard_radius, UNIT_IMPERIAL, 'Fretboard radius')
+        add_or_update_param('number_of_frets', number_of_frets, UNIT_NONE, 'Number of frets')
 
         # Add a parameter for each fret position (distance from nut, displayed in inches)
         for i, fret_pos in enumerate(fret_positions, start=1):
             param_name = f'fret_{i}_position'
-            add_or_update_param(param_name, fret_pos, 'in', f'Fret {i} distance from nut')
+            add_or_update_param(param_name, fret_pos, UNIT_IMPERIAL, f'Fret {i} distance from nut')
 
         app.log(f'Successfully created {number_of_frets + 5} parameters')
     except Exception as e:
@@ -157,8 +165,6 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     )
 
     # Extrude the fretboard with a small thickness FIRST
-    fretboard_thickness = 0.6  # cm
-
     # Find the largest profile (the outer boundary, not the fret slots)
     largest_profile = None
     largest_area = 0
@@ -177,7 +183,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     extrudes = rootComp.features.extrudeFeatures
     extInput = extrudes.createInput(largest_profile, adsk.fusion.FeatureOperations.NewBodyFeatureOperation)
 
-    distance = adsk.core.ValueInput.createByReal(fretboard_thickness)
+    distance = adsk.core.ValueInput.createByReal(FRETBOARD_THICKNESS_CM)
     extInput.setDistanceExtent(False, distance)
 
     extrudes.add(extInput)
@@ -333,26 +339,25 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
             unit_toggle = inputs.addBoolValueInput('use_imperial', 'Use Imperial Units', True, '', True)
 
             # Create input fields with default values (imperial by default)
-            # Default values: 25.5" scale, 1.75" nut, 2.125" bridge spacing, 12" radius
             # Note: Values need to be in cm (Fusion's internal units), but displayed in inches
             nut_width_input = inputs.addValueInput('nut_width', 'Nut Width',
-                               'cm', adsk.core.ValueInput.createByReal(1.75 * 2.54))
-            nut_width_input.unitType = 'in'
+                               'cm', adsk.core.ValueInput.createByReal(DEFAULT_NUT_WIDTH_IN * CM_PER_INCH))
+            nut_width_input.unitType = UNIT_IMPERIAL
 
             bridge_spacing_input = inputs.addValueInput('bridge_spacing', 'Bridge Spacing',
-                               'cm', adsk.core.ValueInput.createByReal(2.125 * 2.54))
-            bridge_spacing_input.unitType = 'in'
+                               'cm', adsk.core.ValueInput.createByReal(DEFAULT_BRIDGE_SPACING_IN * CM_PER_INCH))
+            bridge_spacing_input.unitType = UNIT_IMPERIAL
 
             inputs.addIntegerSpinnerCommandInput('num_frets', 'Number of Frets',
-                                                1, 30, 1, 22)
+                                                MIN_FRETS, MAX_FRETS, FRET_SPINNER_STEP, DEFAULT_NUM_FRETS)
 
             scale_length_input = inputs.addValueInput('scale_length', 'Scale Length',
-                               'cm', adsk.core.ValueInput.createByReal(25.5 * 2.54))
-            scale_length_input.unitType = 'in'
+                               'cm', adsk.core.ValueInput.createByReal(DEFAULT_SCALE_LENGTH_IN * CM_PER_INCH))
+            scale_length_input.unitType = UNIT_IMPERIAL
 
             fretboard_radius_input = inputs.addValueInput('fretboard_radius', 'Fretboard Radius',
-                               'cm', adsk.core.ValueInput.createByReal(12.0 * 2.54))
-            fretboard_radius_input.unitType = 'in'
+                               'cm', adsk.core.ValueInput.createByReal(DEFAULT_FRETBOARD_RADIUS_IN * CM_PER_INCH))
+            fretboard_radius_input.unitType = UNIT_IMPERIAL
 
             # Connect to the input changed event to handle unit switching
             onInputChanged = FretboardCommandInputChangedHandler()
@@ -393,24 +398,24 @@ class FretboardCommandInputChangedHandler(adsk.core.InputChangedEventHandler):
 
                 if use_imperial:
                     # Convert cm to inches
-                    nut_width_input.value = nut_width_input.value / 2.54
-                    nut_width_input.unitType = 'in'
-                    bridge_spacing_input.value = bridge_spacing_input.value / 2.54
-                    bridge_spacing_input.unitType = 'in'
-                    scale_length_input.value = scale_length_input.value / 2.54
-                    scale_length_input.unitType = 'in'
-                    fretboard_radius_input.value = fretboard_radius_input.value / 2.54
-                    fretboard_radius_input.unitType = 'in'
+                    nut_width_input.value = cm_to_inches(nut_width_input.value)
+                    nut_width_input.unitType = UNIT_IMPERIAL
+                    bridge_spacing_input.value = cm_to_inches(bridge_spacing_input.value)
+                    bridge_spacing_input.unitType = UNIT_IMPERIAL
+                    scale_length_input.value = cm_to_inches(scale_length_input.value)
+                    scale_length_input.unitType = UNIT_IMPERIAL
+                    fretboard_radius_input.value = cm_to_inches(fretboard_radius_input.value)
+                    fretboard_radius_input.unitType = UNIT_IMPERIAL
                 else:
                     # Convert inches to cm
-                    nut_width_input.value = nut_width_input.value * 2.54
-                    nut_width_input.unitType = 'cm'
-                    bridge_spacing_input.value = bridge_spacing_input.value * 2.54
-                    bridge_spacing_input.unitType = 'cm'
-                    scale_length_input.value = scale_length_input.value * 2.54
-                    scale_length_input.unitType = 'cm'
-                    fretboard_radius_input.value = fretboard_radius_input.value * 2.54
-                    fretboard_radius_input.unitType = 'cm'
+                    nut_width_input.value = inches_to_cm(nut_width_input.value)
+                    nut_width_input.unitType = UNIT_METRIC
+                    bridge_spacing_input.value = inches_to_cm(bridge_spacing_input.value)
+                    bridge_spacing_input.unitType = UNIT_METRIC
+                    scale_length_input.value = inches_to_cm(scale_length_input.value)
+                    scale_length_input.unitType = UNIT_METRIC
+                    fretboard_radius_input.value = inches_to_cm(fretboard_radius_input.value)
+                    fretboard_radius_input.unitType = UNIT_METRIC
 
         except:  #pylint:disable=bare-except
             app.log(f'Failed:\n{traceback.format_exc()}')
@@ -448,18 +453,11 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
                            scale_length_cm, fretboard_radius_cm)
 
             # Convert for display in success message
-            if use_imperial:
-                nut_width_display = nut_width_cm / 2.54
-                bridge_spacing_display = bridge_spacing_cm / 2.54
-                scale_length_display = scale_length_cm / 2.54
-                fretboard_radius_display = fretboard_radius_cm / 2.54
-                unit_label = 'in'
-            else:
-                nut_width_display = nut_width_cm
-                bridge_spacing_display = bridge_spacing_cm
-                scale_length_display = scale_length_cm
-                fretboard_radius_display = fretboard_radius_cm
-                unit_label = 'cm'
+            unit_label = get_unit_label(use_imperial)
+            nut_width_display = convert_value_for_display(nut_width_cm, use_imperial)
+            bridge_spacing_display = convert_value_for_display(bridge_spacing_cm, use_imperial)
+            scale_length_display = convert_value_for_display(scale_length_cm, use_imperial)
+            fretboard_radius_display = convert_value_for_display(fretboard_radius_cm, use_imperial)
 
             ui.messageBox(f'Fretboard generated successfully!\n\n' +
                          f'Parameters:\n' +
