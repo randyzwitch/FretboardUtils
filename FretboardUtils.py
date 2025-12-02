@@ -5,29 +5,11 @@ import adsk.core
 import adsk.fusion
 # import adsk.cam
 
+from .fret_calculations import calculate_fret_positions
+
 # Initialize the global variables for the Application and UserInterface objects.
 app = adsk.core.Application.get()
 ui  = app.userInterface
-
-
-def calculate_fret_positions(scale_length: float, number_of_frets: int) -> list:
-    """Calculate fret positions from the nut using the 12th root of 2 formula.
-
-    Args:
-        scale_length: Scale length in cm
-        number_of_frets: Number of frets to calculate
-
-    Returns:
-        List of distances from nut to each fret in cm
-    """
-    fret_positions = []
-
-    for fret in range(1, number_of_frets + 1):
-        # Distance from nut to fret using 12-tone equal temperament
-        distance = scale_length - (scale_length / (2 ** (fret / 12.0)))
-        fret_positions.append(distance)
-
-    return fret_positions
 
 
 def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
@@ -287,8 +269,6 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             nutLines = nutSketch.sketchCurves.sketchLines
             nutLines.addByTwoPoints(sketchEnd, sketchStart)
 
-            app.log(f'Created nut arc: Y from {nut_width/2} to {-nut_width/2}, Z=0, peak at Z=0.5, radius={fretboard_radius}')
-
             # Create sketch on bridge plane with arc
             # The bridge plane is already offset to X=-last_fret_distance
             # So we use the same approach as nut, with points at that X location
@@ -305,8 +285,6 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             bridgeSketchEnd = bridgeSketch.modelToSketchSpace(bridgeWorldEnd)
             bridgeSketchMid = bridgeSketch.modelToSketchSpace(bridgeWorldMid)
 
-            app.log(f'Bridge sketch points - Start: ({bridgeSketchStart.x}, {bridgeSketchStart.y}), Mid: ({bridgeSketchMid.x}, {bridgeSketchMid.y}), End: ({bridgeSketchEnd.x}, {bridgeSketchEnd.y})')
-
             # Create arc using sketch space points
             bridgeArcs = bridgeSketch.sketchCurves.sketchArcs
             bridgeArc = bridgeArcs.addByThreePoints(bridgeSketchStart, bridgeSketchMid, bridgeSketchEnd)
@@ -319,8 +297,6 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             # This creates a closed profile so the loft will be a solid
             bridgeLines = bridgeSketch.sketchCurves.sketchLines
             bridgeLines.addByTwoPoints(bridgeSketchEnd, bridgeSketchStart)
-
-            app.log(f'Created bridge arc: Y from {width_at_last_fret/2} to {-width_at_last_fret/2}, Z=0, peak at Z=0.5, radius={fretboard_radius}')
 
             # Create loft between the two closed profiles
             # Use JoinFeatureOperation to automatically join with the fretboard body
@@ -335,11 +311,8 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             if bridgeSketch.profiles.count > 0:
                 loftSections.add(bridgeSketch.profiles.item(0))
 
-            app.log(f'Added {loftSections.count} sections to loft')
-
             # Create the loft feature - it will automatically join with the fretboard
             loftFeature = lofts.add(loftInput)
-            app.log('Created loft feature and joined with fretboard')
 
         except Exception as e:
             app.log(f'Warning: Could not apply fretboard radius: {str(e)}\n{traceback.format_exc()}')
