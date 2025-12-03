@@ -17,6 +17,7 @@ FRET_SPINNER_STEP = 1
 
 # Fretboard geometry
 FRETBOARD_THICKNESS_CM = 0.6
+FRET_SLOT_WIDTH_CM = 0.06  # 0.6mm = 0.06cm (approximately 0.023 inches)
 
 # Unit display labels
 UNIT_IMPERIAL = 'in'

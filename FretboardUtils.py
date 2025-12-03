@@ -35,10 +35,10 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     design = adsk.fusion.Design.cast(app.activeProduct)
     rootComp = design.rootComponent
 
-    # Create a new sketch on the XZ plane (so extrusion goes in +Z direction)
+    # Create a new sketch on the XY plane (so extrusion goes in +Z direction)
     sketches = rootComp.sketches
-    xzPlane = rootComp.xZConstructionPlane
-    sketch = sketches.add(xzPlane)
+    xyPlane = rootComp.xYConstructionPlane
+    sketch = sketches.add(xyPlane)
 
     # Calculate fret positions
     fret_positions = calculate_fret_positions(scale_length, number_of_frets)
@@ -125,7 +125,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     width_at_last_fret = nut_width + (string_spacing_at_bridge - nut_width) * (last_fret_distance / scale_length)
 
     # Draw the fretboard outline (tapered) - this creates the main profile
-    # In XZ plane: X is along the neck, Z is width (left/right)
+    # In XY plane: X is along the neck, Y is width (left/right)
     lines = sketch.sketchCurves.sketchLines
 
     # Add centerline along X axis (construction line)
@@ -137,30 +137,56 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     )
     centerline.isConstruction = True
 
+    # Constrain the centerline to be horizontal and fixed at the origin
+    constraints = sketch.geometricConstraints
+    constraints.addHorizontal(centerline)
+    # Fix the start point (nut end) at the origin
+    constraints.addCoincident(centerline.startSketchPoint, sketch.originPoint)
+
     # Create a closed rectangle for the fretboard outline
-    # Top side of fretboard (positive Z)
-    lines.addByTwoPoints(
-        adsk.core.Point3D.create(0, 0, nut_width / 2),
-        adsk.core.Point3D.create(-last_fret_distance, 0, width_at_last_fret / 2)
+    # Store references to the edges for later constraint use
+    # Top side of fretboard (positive Y)
+    top_edge = lines.addByTwoPoints(
+        adsk.core.Point3D.create(0, nut_width / 2, 0),
+        adsk.core.Point3D.create(-last_fret_distance, width_at_last_fret / 2, 0)
     )
 
-    # Bottom side of fretboard (negative Z)
-    lines.addByTwoPoints(
-        adsk.core.Point3D.create(0, 0, -nut_width / 2),
-        adsk.core.Point3D.create(-last_fret_distance, 0, -width_at_last_fret / 2)
+    # Bottom side of fretboard (negative Y)
+    bottom_edge = lines.addByTwoPoints(
+        adsk.core.Point3D.create(0, -nut_width / 2, 0),
+        adsk.core.Point3D.create(-last_fret_distance, -width_at_last_fret / 2, 0)
     )
 
     # Nut end (at origin)
-    lines.addByTwoPoints(
-        adsk.core.Point3D.create(0, 0, -nut_width / 2),
-        adsk.core.Point3D.create(0, 0, nut_width / 2)
+    nut_line = lines.addByTwoPoints(
+        adsk.core.Point3D.create(0, -nut_width / 2, 0),
+        adsk.core.Point3D.create(0, nut_width / 2, 0)
     )
 
     # Bridge end (at negative X)
-    lines.addByTwoPoints(
-        adsk.core.Point3D.create(-last_fret_distance, 0, -width_at_last_fret / 2),
-        adsk.core.Point3D.create(-last_fret_distance, 0, width_at_last_fret / 2)
+    bridge_line = lines.addByTwoPoints(
+        adsk.core.Point3D.create(-last_fret_distance, -width_at_last_fret / 2, 0),
+        adsk.core.Point3D.create(-last_fret_distance, width_at_last_fret / 2, 0)
     )
+
+    # Add coincident constraints to connect the edges properly
+    # Top edge start point connects to nut line end point
+    constraints.addCoincident(top_edge.startSketchPoint, nut_line.endSketchPoint)
+    # Top edge end point connects to bridge line end point
+    constraints.addCoincident(top_edge.endSketchPoint, bridge_line.endSketchPoint)
+    # Bottom edge start point connects to nut line start point
+    constraints.addCoincident(bottom_edge.startSketchPoint, nut_line.startSketchPoint)
+    # Bottom edge end point connects to bridge line start point
+    constraints.addCoincident(bottom_edge.endSketchPoint, bridge_line.startSketchPoint)
+
+    # Constrain the nut line to be perpendicular to centerline and pass through the origin
+    try:
+        # Make nut line perpendicular to centerline
+        constraints.addPerpendicular(nut_line, centerline)
+        # Make the nut line's midpoint coincident with the origin
+        constraints.addMidPoint(sketch.originPoint, nut_line)
+    except Exception as e:
+        app.log(f'Warning: Could not constrain nut line: {str(e)}')
 
     # Extrude the fretboard with a small thickness FIRST
     # Find the largest profile (the outer boundary, not the fret slots)
@@ -177,7 +203,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         return
 
     # Create extrude feature using the largest profile
-    # Extrude in positive Y direction (upward from XZ plane)
+    # Extrude in positive Z direction (upward from XY plane)
     extrudes = rootComp.features.extrudeFeatures
     extInput = extrudes.createInput(largest_profile, adsk.fusion.FeatureOperations.NewBodyFeatureOperation)
 
@@ -187,7 +213,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     extrudes.add(extInput)
 
     # Now add fret lines to the sketch (after extrusion, so they appear as reference lines)
-    # Fret lines are perpendicular to the centerline, across the width (Z direction)
+    # Fret lines are perpendicular to the centerline, across the width (Y direction)
     # Fret positions are negative X (body to the left)
     # Use the named parameters to make the fret positions parametric
     for i, fret_pos in enumerate(fret_positions, start=1):
@@ -198,10 +224,23 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
 
         # Create the fret line
         fret_line = lines.addByTwoPoints(
-            adsk.core.Point3D.create(-fret_pos, 0, -width_at_fret / 2),
-            adsk.core.Point3D.create(-fret_pos, 0, width_at_fret / 2)
+            adsk.core.Point3D.create(-fret_pos, -width_at_fret / 2, 0),
+            adsk.core.Point3D.create(-fret_pos, width_at_fret / 2, 0)
         )
         fret_line.isConstruction = True
+
+        # Add geometric constraints for proper fret line behavior
+        try:
+            # Make fret line perpendicular to centerline
+            constraints.addPerpendicular(fret_line, centerline)
+
+            # Make endpoints coincident with fretboard edges
+            # Start point (negative Y) should be on bottom edge
+            constraints.addCoincident(fret_line.startSketchPoint, bottom_edge)
+            # End point (positive Y) should be on top edge
+            constraints.addCoincident(fret_line.endSketchPoint, top_edge)
+        except Exception as e:
+            app.log(f'Warning: Could not add geometric constraints for fret {i}: {str(e)}')
 
         # Add a dimension constraint to tie the fret line position to the parameter
         # This makes the fret position parametric - changing the parameter will update the geometry
@@ -218,7 +257,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
                     origin,
                     start_point,
                     adsk.fusion.DimensionOrientations.AlignedDimensionOrientation,
-                    adsk.core.Point3D.create(-fret_pos, 0, width_at_fret / 2 + 0.5)
+                    adsk.core.Point3D.create(-fret_pos, width_at_fret / 2 + 0.5, 0)
                 )
                 # Drive this dimension with the parameter
                 dim.parameter.expression = f'fret_{i}_position'
