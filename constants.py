@@ -12,7 +12,7 @@ DEFAULT_NUM_FRETS = 22
 
 # Fret range constraints
 MIN_FRETS = 1
-MAX_FRETS = 30
+MAX_FRETS = 24
 FRET_SPINNER_STEP = 1
 
 # Fretboard geometry

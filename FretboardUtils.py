@@ -482,8 +482,9 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
                                'cm', adsk.core.ValueInput.createByReal(DEFAULT_BRIDGE_SPACING_IN * CM_PER_INCH))
             bridge_spacing_input.unitType = unit_type
 
-            inputs.addIntegerSpinnerCommandInput('num_frets', 'Number of Frets',
+            num_frets_input = inputs.addIntegerSpinnerCommandInput('num_frets', 'Number of Frets',
                                                 MIN_FRETS, MAX_FRETS, FRET_SPINNER_STEP, DEFAULT_NUM_FRETS)
+            num_frets_input.isVisible = True
 
             scale_length_input = inputs.addValueInput('scale_length', 'Scale Length',
                                'cm', adsk.core.ValueInput.createByReal(DEFAULT_SCALE_LENGTH_IN * CM_PER_INCH))
