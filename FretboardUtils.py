@@ -358,69 +358,318 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             planeInput1.setByOffset(rootComp.yZConstructionPlane, adsk.core.ValueInput.createByReal(0))
             nutPlane = planes.add(planeInput1)
 
-            # Plane at bridge (X=-last_fret_distance)
-            planeInput2 = planes.createInput()
-            planeInput2.setByOffset(rootComp.yZConstructionPlane, adsk.core.ValueInput.createByReal(-last_fret_distance))
-            bridgePlane = planes.add(planeInput2)
-
             # Create sketch on nut plane with arc
             # On a YZ plane, we need to use 2D sketch coordinates
             # The sketch's origin is at the plane, so we use only Y and Z offsets
             nutSketch = sketches.add(nutPlane)
+            app.log(f'Nut sketch reference plane: {nutSketch.referencePlane.name if nutSketch.referencePlane else "None (3D sketch)"}')
 
-            # Create sketch points on the plane using modelToSketchSpace
-            # World coordinates for points on YZ plane at X=0
-            # Arc spans Y direction (width), bows up in Z direction
-            worldStart = adsk.core.Point3D.create(0, nut_width / 2, 0)
-            worldEnd = adsk.core.Point3D.create(0, -nut_width / 2, 0)
-            worldMid = adsk.core.Point3D.create(0, 0, 0.1)
+            # Find the edges of the extruded body at the nut position and project them
+            # Get the fretboard body (the most recently created body)
+            fretboard_body = rootComp.bRepBodies.item(rootComp.bRepBodies.count - 1)
 
-            # Convert to sketch space
-            sketchStart = nutSketch.modelToSketchSpace(worldStart)
-            sketchEnd = nutSketch.modelToSketchSpace(worldEnd)
-            sketchMid = nutSketch.modelToSketchSpace(worldMid)
+            # Create offset plane for the fretboard end sketch
+            # Using a construction plane instead of sketching directly on the face
+            # because face-based sketches have unpredictable coordinate system behavior
+            planeInput2 = planes.createInput()
+            planeInput2.setByOffset(rootComp.yZConstructionPlane, adsk.core.ValueInput.createByReal(-fretboard_end_distance))
+            fretboardEndPlane = planes.add(planeInput2)
+            fretboardEndSketch = sketches.add(fretboardEndPlane)
+            app.log('Created fretboard end sketch on construction plane')
 
-            # Create arc using sketch space points
+            # Project the edges at the nut position onto the sketch
+            # We need to find edges that are at X=0 and Z=FRETBOARD_THICKNESS_CM
+            nutLeftPoint = None
+            nutRightPoint = None
+
+            for edge in fretboard_body.edges:
+                # Check if this edge is at the nut position (X=0) and top face (Z=FRETBOARD_THICKNESS_CM)
+                # Get the edge's bounding box to check position
+                bbox = edge.boundingBox
+                # Check if edge is at nut position (X near 0) and top (Z near FRETBOARD_THICKNESS_CM)
+                # Both min and max Z should be at the top surface
+                if abs(bbox.minPoint.x) < 0.001 and abs(bbox.maxPoint.x) < 0.001:
+                    if abs(bbox.minPoint.z - FRETBOARD_THICKNESS_CM) < 0.001 and abs(bbox.maxPoint.z - FRETBOARD_THICKNESS_CM) < 0.001:
+                        # Project this edge
+                        projected = nutSketch.project(edge)
+                        if projected and projected.count > 0:
+                            proj_curve = projected.item(0)
+                            # Get the endpoints - left should be negative Y, right should be positive Y
+                            if hasattr(proj_curve, 'startSketchPoint') and hasattr(proj_curve, 'endSketchPoint'):
+                                start_pt = proj_curve.startSketchPoint
+                                end_pt = proj_curve.endSketchPoint
+                                # Determine which is left (negative Y) and which is right (positive Y)
+                                start_y = nutSketch.modelToSketchSpace(adsk.core.Point3D.create(0, start_pt.worldGeometry.y, 0)).x
+                                end_y = nutSketch.modelToSketchSpace(adsk.core.Point3D.create(0, end_pt.worldGeometry.y, 0)).x
+                                if start_y < end_y:
+                                    nutLeftPoint = start_pt
+                                    nutRightPoint = end_pt
+                                else:
+                                    nutLeftPoint = end_pt
+                                    nutRightPoint = start_pt
+                                break
+
+            # Calculate the correct arc height (sagitta) based on radius and width
+            # For a circular arc: height = R - sqrt(R² - (W/2)²)
+            import math
+            arc_height_nut = fretboard_radius - math.sqrt(fretboard_radius**2 - (nut_width/2)**2)
+
+            # Create arc on the YZ plane using world coordinates
+            # Points are at X=0 (nut position), varying Y (width) and Z (height)
+            # Arc chord spans Y direction (width), arc bows upward in Z direction (height)
             nutArcs = nutSketch.sketchCurves.sketchArcs
-            nutArc = nutArcs.addByThreePoints(sketchStart, sketchMid, sketchEnd)
 
-            # Apply the radius dimension constraint
-            if nutArc:
-                nutSketch.sketchDimensions.addRadialDimension(nutArc, adsk.core.Point3D.create(0, 0, 0.2), False).parameter.expression = str(fretboard_radius)
+            # Use the projected points directly for start/end, calculate only the midpoint
+            if nutLeftPoint and nutRightPoint:
+                # Get the actual positions of the projected points in sketch space
+                sketchStart = nutLeftPoint.geometry
+                sketchEnd = nutRightPoint.geometry
+
+                # Calculate midpoint in world space, then convert to sketch space
+                worldMid = adsk.core.Point3D.create(0, 0, FRETBOARD_THICKNESS_CM + arc_height_nut)
+                sketchMid = nutSketch.modelToSketchSpace(worldMid)
+
+                # Debug: log the sketch space coordinates
+                app.log(f'Nut arc - Start: ({sketchStart.x:.3f}, {sketchStart.y:.3f}), Mid: ({sketchMid.x:.3f}, {sketchMid.y:.3f}), End: ({sketchEnd.x:.3f}, {sketchEnd.y:.3f})')
+
+                nutArc = nutArcs.addByThreePoints(sketchStart, sketchMid, sketchEnd)
+            else:
+                # Fallback: calculate all positions
+                worldStart = adsk.core.Point3D.create(0, -nut_width / 2, FRETBOARD_THICKNESS_CM)
+                worldEnd = adsk.core.Point3D.create(0, nut_width / 2, FRETBOARD_THICKNESS_CM)
+                worldMid = adsk.core.Point3D.create(0, 0, FRETBOARD_THICKNESS_CM + arc_height_nut)
+
+                sketchStart = nutSketch.modelToSketchSpace(worldStart)
+                sketchEnd = nutSketch.modelToSketchSpace(worldEnd)
+                sketchMid = nutSketch.modelToSketchSpace(worldMid)
+
+                app.log(f'Nut arc (fallback) - Start: ({sketchStart.x:.3f}, {sketchStart.y:.3f}), Mid: ({sketchMid.x:.3f}, {sketchMid.y:.3f}), End: ({sketchEnd.x:.3f}, {sketchEnd.y:.3f})')
+
+                nutArc = nutArcs.addByThreePoints(sketchStart, sketchMid, sketchEnd)
 
             # Close the sketch profile by connecting the arc endpoints with a line
-            # This creates a closed profile so the loft will be a solid
+            # Use the arc's actual sketch points so they're properly connected
             nutLines = nutSketch.sketchCurves.sketchLines
-            nutLines.addByTwoPoints(sketchEnd, sketchStart)
+            nutChordLine = nutLines.addByTwoPoints(nutArc.startSketchPoint, nutArc.endSketchPoint)
 
-            # Create sketch on bridge plane with arc
-            # The bridge plane is already offset to X=-last_fret_distance
-            # So we use the same approach as nut, with points at that X location
-            bridgeSketch = sketches.add(bridgePlane)
+            # Add geometric constraints
+            nutConstraints = nutSketch.geometricConstraints
 
-            # World coordinates for points on the bridge plane (at X=-last_fret_distance)
-            # Same as nut: span Y direction (width), bow up in Z direction
-            bridgeWorldStart = adsk.core.Point3D.create(-last_fret_distance, width_at_last_fret / 2, 0)
-            bridgeWorldEnd = adsk.core.Point3D.create(-last_fret_distance, -width_at_last_fret / 2, 0)
-            bridgeWorldMid = adsk.core.Point3D.create(-last_fret_distance, 0, 0.1)
+            # Make the chord line vertical (in sketch space Y-axis, which is world Z direction)
+            # This keeps the chord at constant Z height
+            try:
+                nutConstraints.addVertical(nutChordLine)
+                app.log('Added vertical constraint to nut chord line')
+            except Exception as e:
+                app.log(f'Could not add vertical constraint to nut chord: {str(e)}')
 
-            # Convert to sketch space
-            bridgeSketchStart = bridgeSketch.modelToSketchSpace(bridgeWorldStart)
-            bridgeSketchEnd = bridgeSketch.modelToSketchSpace(bridgeWorldEnd)
-            bridgeSketchMid = bridgeSketch.modelToSketchSpace(bridgeWorldMid)
+            # Constrain arc endpoints to the projected corner points
+            # We need to figure out which arc endpoint corresponds to which projected point
+            # Compare the positions to match them correctly
+            if nutLeftPoint and nutRightPoint:
+                # Get arc endpoint positions
+                arcStartPos = nutArc.startSketchPoint.geometry
+                arcEndPos = nutArc.endSketchPoint.geometry
+                leftPos = nutLeftPoint.geometry
+                rightPos = nutRightPoint.geometry
 
-            # Create arc using sketch space points
-            bridgeArcs = bridgeSketch.sketchCurves.sketchArcs
-            bridgeArc = bridgeArcs.addByThreePoints(bridgeSketchStart, bridgeSketchMid, bridgeSketchEnd)
+                # Debug: log the positions
+                app.log(f'Nut arc start: ({arcStartPos.x:.3f}, {arcStartPos.y:.3f}), Nut arc end: ({arcEndPos.x:.3f}, {arcEndPos.y:.3f})')
+                app.log(f'Nut left proj: ({leftPos.x:.3f}, {leftPos.y:.3f}), Nut right proj: ({rightPos.x:.3f}, {rightPos.y:.3f})')
 
-            # Apply the radius dimension constraint
-            if bridgeArc:
-                bridgeSketch.sketchDimensions.addRadialDimension(bridgeArc, adsk.core.Point3D.create(-last_fret_distance, 0, 0.2), False).parameter.expression = str(fretboard_radius)
+                # Match arc endpoints to projected points by comparing X coordinates (which maps to world Y)
+                # The one with smaller X in sketch space is on the left (negative Y in world space)
+                if abs(arcStartPos.x - leftPos.x) < 0.001 and abs(arcStartPos.y - leftPos.y) < 0.001:
+                    # Arc start matches left, arc end matches right
+                    nutConstraints.addCoincident(nutArc.startSketchPoint, nutLeftPoint)
+                    nutConstraints.addCoincident(nutArc.endSketchPoint, nutRightPoint)
+                    app.log('Nut constraining: arc start -> left, arc end -> right')
+                else:
+                    # Arc start matches right, arc end matches left
+                    nutConstraints.addCoincident(nutArc.startSketchPoint, nutRightPoint)
+                    nutConstraints.addCoincident(nutArc.endSketchPoint, nutLeftPoint)
+                    app.log('Nut constraining: arc start -> right, arc end -> left')
+
+            # Add radius dimension to constrain the arc
+            # Create a text point for the dimension location (above the arc)
+            dimPoint = adsk.core.Point3D.create(0, 0, FRETBOARD_THICKNESS_CM + arc_height_nut + 1.0)
+            dimPointSketch = nutSketch.modelToSketchSpace(dimPoint)
+
+            radiusDim = nutSketch.sketchDimensions.addRadialDimension(nutArc, dimPointSketch)
+            radiusDim.parameter.expression = 'fretboard_radius'
+
+            # Log the fretboard end sketch reference
+            try:
+                ref_plane = fretboardEndSketch.referencePlane
+                if ref_plane:
+                    if hasattr(ref_plane, 'name'):
+                        app.log(f'Fretboard end sketch reference plane: {ref_plane.name}')
+                    else:
+                        app.log(f'Fretboard end sketch reference: {ref_plane.objectType}')
+                else:
+                    app.log('Fretboard end sketch reference plane: None (3D sketch)')
+            except Exception as e:
+                app.log(f'Could not log fretboard end sketch reference: {str(e)}')
+
+            # Find and project the edges at the fretboard end position
+            fretboardEndLeftPoint = None
+            fretboardEndRightPoint = None
+
+            for edge in fretboard_body.edges:
+                bbox = edge.boundingBox
+                # Check if edge is at fretboard end position (X near -fretboard_end_distance) and top (Z near FRETBOARD_THICKNESS_CM)
+                # Both min and max Z should be at the top surface
+                if abs(bbox.minPoint.x - (-fretboard_end_distance)) < 0.001 and abs(bbox.maxPoint.x - (-fretboard_end_distance)) < 0.001:
+                    if abs(bbox.minPoint.z - FRETBOARD_THICKNESS_CM) < 0.001 and abs(bbox.maxPoint.z - FRETBOARD_THICKNESS_CM) < 0.001:
+                        # Project this edge
+                        projected = fretboardEndSketch.project(edge)
+                        if projected and projected.count > 0:
+                            proj_curve = projected.item(0)
+                            if hasattr(proj_curve, 'startSketchPoint') and hasattr(proj_curve, 'endSketchPoint'):
+                                start_pt = proj_curve.startSketchPoint
+                                end_pt = proj_curve.endSketchPoint
+                                # Determine which is left (negative Y) and which is right (positive Y) in world space
+                                start_y_world = start_pt.worldGeometry.y
+                                end_y_world = end_pt.worldGeometry.y
+                                if start_y_world < end_y_world:
+                                    # start has more negative Y, so it's on the left
+                                    fretboardEndLeftPoint = start_pt
+                                    fretboardEndRightPoint = end_pt
+                                else:
+                                    # end has more negative Y, so it's on the left
+                                    fretboardEndLeftPoint = end_pt
+                                    fretboardEndRightPoint = start_pt
+                                break
+
+            # Debug: log if we failed to find the edge
+            if not fretboardEndLeftPoint or not fretboardEndRightPoint:
+                app.log(f'Warning: Could not find edge at fretboard end position (X={-fretboard_end_distance}, Z={FRETBOARD_THICKNESS_CM})')
+
+            # Calculate the correct arc height (sagitta) based on radius and width
+            arc_height_end = fretboard_radius - math.sqrt(fretboard_radius**2 - (width_at_fretboard_end/2)**2)
+
+            # Create arc on the YZ plane using world coordinates
+            # Points are at X=-fretboard_end_distance, varying Y (width) and Z (height)
+            fretboardEndArcs = fretboardEndSketch.sketchCurves.sketchArcs
+
+            # Use the projected points directly for start/end, calculate only the midpoint
+            if fretboardEndLeftPoint and fretboardEndRightPoint:
+                # Get the actual positions of the projected points in sketch space
+                projectedStart = fretboardEndLeftPoint.geometry
+                projectedEnd = fretboardEndRightPoint.geometry
+
+                # Debug: Log the world coordinates of the projected points to understand the coordinate mapping
+                app.log(f'World coords - Left: ({fretboardEndLeftPoint.worldGeometry.x:.3f}, {fretboardEndLeftPoint.worldGeometry.y:.3f}, {fretboardEndLeftPoint.worldGeometry.z:.3f})')
+                app.log(f'World coords - Right: ({fretboardEndRightPoint.worldGeometry.x:.3f}, {fretboardEndRightPoint.worldGeometry.y:.3f}, {fretboardEndRightPoint.worldGeometry.z:.3f})')
+                app.log(f'Sketch space - Left: ({projectedStart.x:.3f}, {projectedStart.y:.3f})')
+                app.log(f'Sketch space - Right: ({projectedEnd.x:.3f}, {projectedEnd.y:.3f})')
+
+                # Calculate midpoint: When sketch is on a face, coordinate mapping is:
+                # Sketch X = World Y, Sketch Y = World Z
+                # The arc should bow upward in Z (which is sketch Y direction)
+                # Midpoint should be at Y=0 (center), Z=FRETBOARD_THICKNESS_CM + arc_height_end
+                worldEndMid = adsk.core.Point3D.create(-fretboard_end_distance, 0, FRETBOARD_THICKNESS_CM + arc_height_end)
+                projectedMid = fretboardEndSketch.modelToSketchSpace(worldEndMid)
+                app.log(f'World midpoint: ({worldEndMid.x:.3f}, {worldEndMid.y:.3f}, {worldEndMid.z:.3f}) -> Sketch: ({projectedMid.x:.3f}, {projectedMid.y:.3f})')
+
+                # Use sketch space coordinates (Point2D) instead of world coordinates
+                # This should work correctly when the sketch is on a face
+                sketchStart = projectedStart
+                sketchMid = projectedMid
+                sketchEnd = projectedEnd
+
+                app.log(f'Creating arc with sketch coords - Start: ({sketchStart.x:.3f}, {sketchStart.y:.3f}), Mid: ({sketchMid.x:.3f}, {sketchMid.y:.3f}), End: ({sketchEnd.x:.3f}, {sketchEnd.y:.3f})')
+
+                fretboardEndArc = fretboardEndArcs.addByThreePoints(sketchStart, sketchMid, sketchEnd)
+            else:
+                # Fallback: calculate all positions
+                worldEndStart = adsk.core.Point3D.create(-fretboard_end_distance, -width_at_fretboard_end / 2, FRETBOARD_THICKNESS_CM)
+                worldEndEnd = adsk.core.Point3D.create(-fretboard_end_distance, width_at_fretboard_end / 2, FRETBOARD_THICKNESS_CM)
+                worldEndMid = adsk.core.Point3D.create(-fretboard_end_distance, 0, FRETBOARD_THICKNESS_CM + arc_height_end)
+
+                fretboardEndSketchStart = fretboardEndSketch.modelToSketchSpace(worldEndStart)
+                fretboardEndSketchEnd = fretboardEndSketch.modelToSketchSpace(worldEndEnd)
+                fretboardEndSketchMid = fretboardEndSketch.modelToSketchSpace(worldEndMid)
+
+                app.log(f'Fretboard end arc (fallback) - Start: ({fretboardEndSketchStart.x:.3f}, {fretboardEndSketchStart.y:.3f}), Mid: ({fretboardEndSketchMid.x:.3f}, {fretboardEndSketchMid.y:.3f}), End: ({fretboardEndSketchEnd.x:.3f}, {fretboardEndSketchEnd.y:.3f})')
+
+                fretboardEndArc = fretboardEndArcs.addByThreePoints(fretboardEndSketchStart, fretboardEndSketchMid, fretboardEndSketchEnd)
 
             # Close the sketch profile by connecting the arc endpoints with a line
-            # This creates a closed profile so the loft will be a solid
-            bridgeLines = bridgeSketch.sketchCurves.sketchLines
-            bridgeLines.addByTwoPoints(bridgeSketchEnd, bridgeSketchStart)
+            # Use the arc's actual sketch points so they're properly connected
+            fretboardEndLines = fretboardEndSketch.sketchCurves.sketchLines
+            fretboardEndChordLine = fretboardEndLines.addByTwoPoints(fretboardEndArc.startSketchPoint, fretboardEndArc.endSketchPoint)
+
+            # Add geometric constraints
+            fretboardEndConstraints = fretboardEndSketch.geometricConstraints
+
+            # Make the chord line vertical (in sketch space Y-axis, which is world Z direction)
+            # This keeps the chord at constant Z height
+            try:
+                fretboardEndConstraints.addVertical(fretboardEndChordLine)
+                app.log('Added vertical constraint to fretboard end chord line')
+            except Exception as e:
+                app.log(f'Could not add vertical constraint to fretboard end chord: {str(e)}')
+
+            # Try constraining the chord line to pass through the sketch origin
+            # This might provide the anchor that the nut sketch has implicitly
+            try:
+                # Get the midpoint of the chord in sketch space
+                chordStart = fretboardEndChordLine.startSketchPoint.geometry
+                chordEnd = fretboardEndChordLine.endSketchPoint.geometry
+                chordMidX = (chordStart.x + chordEnd.x) / 2
+
+                # Check if the chord is already centered on the sketch X-axis (origin)
+                app.log(f'Fretboard end chord midpoint X: {chordMidX:.6f}')
+
+                # If the chord line passes through X=0 in sketch space, constrain it
+                if abs(chordMidX) < 0.001:
+                    # Add a horizontal constraint to lock the chord's Y position (sketch Y = world Z)
+                    # Actually, we want to constrain that the chord line intersects the sketch Y-axis
+                    # Let's try adding a coincident constraint from the chord midpoint to the origin
+                    fretboardEndConstraints.addMidPoint(fretboardEndSketch.originPoint, fretboardEndChordLine)
+                    app.log('Added origin midpoint constraint to fretboard end chord')
+                else:
+                    app.log(f'Chord not centered, skipping origin constraint')
+            except Exception as e:
+                app.log(f'Could not add sketch origin constraint: {str(e)}')
+
+            # Add radius dimension FIRST before coincident constraints
+            # This might affect how Fusion interprets the constraint state
+            dimPointEnd = adsk.core.Point3D.create(-fretboard_end_distance, 0, FRETBOARD_THICKNESS_CM + arc_height_end + 1.0)
+            dimPointEndSketch = fretboardEndSketch.modelToSketchSpace(dimPointEnd)
+
+            radiusDimEnd = fretboardEndSketch.sketchDimensions.addRadialDimension(fretboardEndArc, dimPointEndSketch)
+            radiusDimEnd.parameter.expression = 'fretboard_radius'
+
+            # Now constrain arc endpoints to the projected corner points
+            # We need to figure out which arc endpoint corresponds to which projected point
+            # Compare the positions to match them correctly
+            if fretboardEndLeftPoint and fretboardEndRightPoint:
+                # Get arc endpoint positions in WORLD coordinates
+                arcStartWorld = fretboardEndArc.startSketchPoint.worldGeometry
+                arcEndWorld = fretboardEndArc.endSketchPoint.worldGeometry
+                leftWorld = fretboardEndLeftPoint.worldGeometry
+                rightWorld = fretboardEndRightPoint.worldGeometry
+
+                # Debug: log the positions in world space
+                app.log(f'Arc start world: ({arcStartWorld.x:.3f}, {arcStartWorld.y:.3f}, {arcStartWorld.z:.3f})')
+                app.log(f'Arc end world: ({arcEndWorld.x:.3f}, {arcEndWorld.y:.3f}, {arcEndWorld.z:.3f})')
+                app.log(f'Left proj world: ({leftWorld.x:.3f}, {leftWorld.y:.3f}, {leftWorld.z:.3f})')
+                app.log(f'Right proj world: ({rightWorld.x:.3f}, {rightWorld.y:.3f}, {rightWorld.z:.3f})')
+
+                # Match arc endpoints to projected points by comparing Y coordinates in world space
+                # Left point has negative Y, right point has positive Y
+                if abs(arcStartWorld.y - leftWorld.y) < 0.001:
+                    # Arc start matches left, arc end matches right
+                    fretboardEndConstraints.addCoincident(fretboardEndArc.startSketchPoint, fretboardEndLeftPoint)
+                    fretboardEndConstraints.addCoincident(fretboardEndArc.endSketchPoint, fretboardEndRightPoint)
+                    app.log('Constraining: arc start -> left, arc end -> right')
+                else:
+                    # Arc start matches right, arc end matches left
+                    fretboardEndConstraints.addCoincident(fretboardEndArc.startSketchPoint, fretboardEndRightPoint)
+                    fretboardEndConstraints.addCoincident(fretboardEndArc.endSketchPoint, fretboardEndLeftPoint)
+                    app.log('Constraining: arc start -> right, arc end -> left')
 
             # Create loft between the two closed profiles
             # Use JoinFeatureOperation to automatically join with the fretboard body
@@ -432,8 +681,8 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             loftSections = loftInput.loftSections
             if nutSketch.profiles.count > 0:
                 loftSections.add(nutSketch.profiles.item(0))
-            if bridgeSketch.profiles.count > 0:
-                loftSections.add(bridgeSketch.profiles.item(0))
+            if fretboardEndSketch.profiles.count > 0:
+                loftSections.add(fretboardEndSketch.profiles.item(0))
 
             # Create the loft feature - it will automatically join with the fretboard
             loftFeature = lofts.add(loftInput)
@@ -441,7 +690,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             # Hide the arc sketches to clean up the view
             # (Construction planes don't have a settable isVisible property)
             nutSketch.isVisible = False
-            bridgeSketch.isVisible = False
+            fretboardEndSketch.isVisible = False
 
         except Exception as e:
             app.log(f'Warning: Could not apply fretboard radius: {str(e)}\n{traceback.format_exc()}')
