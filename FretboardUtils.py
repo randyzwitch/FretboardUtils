@@ -98,6 +98,8 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         add_or_update_param('scale_length', scale_length, UNIT_IMPERIAL, 'Scale length')
         add_or_update_param('fretboard_radius', fretboard_radius, UNIT_IMPERIAL, 'Fretboard radius')
         add_or_update_param('number_of_frets', number_of_frets, UNIT_NONE, 'Number of frets')
+        add_or_update_param('binding_width', binding_width, UNIT_IMPERIAL, 'Binding width')
+        add_or_update_param('string_nut_inset', string_nut_inset, UNIT_IMPERIAL, 'String nut inset')
 
         for i, fret_pos in enumerate(fret_positions, start=1):
             param_name = f'fret_{i}_position'
@@ -196,12 +198,15 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     # Calculate the string spacing at the fretboard end (extrapolating the string angle)
     string_half_width_at_end = (nut_string_spacing / 2) + ((string_spacing_at_bridge / 2 - nut_string_spacing / 2) / scale_length) * fretboard_end_distance
 
-    # Fretboard edges include binding width on each side
-    fretboard_half_width_at_nut = (nut_string_spacing / 2) + binding_width
-    fretboard_half_width_at_end = string_half_width_at_end + binding_width
+    # Fretboard edges are at the nut width (which is the total width including string inset)
+    # The binding width is stored for future use but doesn't affect edge position
+    fretboard_half_width_at_nut = nut_width / 2
+    # Calculate fretboard end width by extrapolating from nut width to match the edge angle
+    # The edges need to align with nut edges and be parallel to strings
+    fretboard_half_width_at_end = fretboard_half_width_at_nut + ((string_spacing_at_bridge / 2 - nut_string_spacing / 2) / scale_length) * fretboard_end_distance
     width_at_fretboard_end_parallel = 2 * fretboard_half_width_at_end
 
-    # Edges run parallel to strings with binding width on each side
+    # Edges run from nut edges, parallel to strings
     top_edge = lines.addByTwoPoints(
         adsk.core.Point3D.create(0, fretboard_half_width_at_nut, 0),
         adsk.core.Point3D.create(-fretboard_end_distance, fretboard_half_width_at_end, 0)
