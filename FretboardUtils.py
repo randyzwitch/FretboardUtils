@@ -101,10 +101,18 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     except Exception as e:
         app.log(f'Error creating parameters: {str(e)}\n{traceback.format_exc()}')
 
+    # String edge offset from nut edges (1/8 inch inset)
+    string_edge_offset = 0.125 * CM_PER_INCH
+
+    # Actual string positions at the nut
+    nut_string_spacing = nut_width - (2 * string_edge_offset)
+
     last_fret_distance = fret_positions[-1] if fret_positions else scale_length
     fretboard_end_distance = last_fret_distance + fretboard_overhang
-    width_at_last_fret = nut_width + (string_spacing_at_bridge - nut_width) * (last_fret_distance / scale_length)
-    width_at_fretboard_end = nut_width + (string_spacing_at_bridge - nut_width) * (fretboard_end_distance / scale_length)
+
+    # Calculate width at fret positions based on actual string positions
+    # Strings run from ±nut_string_spacing/2 at nut to ±string_spacing_at_bridge/2 at bridge
+    width_at_last_fret = nut_string_spacing + (string_spacing_at_bridge - nut_string_spacing) * (last_fret_distance / scale_length)
 
     lines = sketch.sketchCurves.sketchLines
 
@@ -160,14 +168,50 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     except Exception as e:
         app.log(f'Warning: Could not constrain bridge spacing line: {str(e)}')
 
+    # Draw construction lines representing the outer strings
+    # These show the actual string positions from nut to bridge
+    top_string_line = lines.addByTwoPoints(
+        adsk.core.Point3D.create(0, nut_string_spacing / 2, 0),
+        adsk.core.Point3D.create(-scale_length, string_spacing_at_bridge / 2, 0)
+    )
+    top_string_line.isConstruction = True
+
+    bottom_string_line = lines.addByTwoPoints(
+        adsk.core.Point3D.create(0, -nut_string_spacing / 2, 0),
+        adsk.core.Point3D.create(-scale_length, -string_spacing_at_bridge / 2, 0)
+    )
+    bottom_string_line.isConstruction = True
+
+    try:
+        # Constrain string lines to the nut and bridge spacing line endpoints
+        constraints.addCoincident(top_string_line.endSketchPoint, bridge_spacing_line.endSketchPoint)
+        constraints.addCoincident(bottom_string_line.endSketchPoint, bridge_spacing_line.startSketchPoint)
+
+        # Make the string lines start at the nut position (will be connected to edges later)
+        # These will be reference lines to ensure edges are colinear with strings
+    except Exception as e:
+        app.log(f'Warning: Could not constrain string lines: {str(e)}')
+
+    # Fretboard edge offset - edges are 1/8" wider than strings on each side
+    fretboard_edge_offset = 0.125 * CM_PER_INCH
+
+    # Calculate the string spacing at the fretboard end (extrapolating the string angle)
+    string_half_width_at_end = (nut_string_spacing / 2) + ((string_spacing_at_bridge / 2 - nut_string_spacing / 2) / scale_length) * fretboard_end_distance
+
+    # Fretboard edges are 1/8" wider than strings on each side
+    fretboard_half_width_at_nut = (nut_string_spacing / 2) + fretboard_edge_offset
+    fretboard_half_width_at_end = string_half_width_at_end + fretboard_edge_offset
+    width_at_fretboard_end_parallel = 2 * fretboard_half_width_at_end
+
+    # Edges run parallel to strings but 1/8" wider on each side
     top_edge = lines.addByTwoPoints(
-        adsk.core.Point3D.create(0, nut_width / 2, 0),
-        adsk.core.Point3D.create(-fretboard_end_distance, width_at_fretboard_end / 2, 0)
+        adsk.core.Point3D.create(0, fretboard_half_width_at_nut, 0),
+        adsk.core.Point3D.create(-fretboard_end_distance, fretboard_half_width_at_end, 0)
     )
 
     bottom_edge = lines.addByTwoPoints(
-        adsk.core.Point3D.create(0, -nut_width / 2, 0),
-        adsk.core.Point3D.create(-fretboard_end_distance, -width_at_fretboard_end / 2, 0)
+        adsk.core.Point3D.create(0, -fretboard_half_width_at_nut, 0),
+        adsk.core.Point3D.create(-fretboard_end_distance, -fretboard_half_width_at_end, 0)
     )
 
     nut_line = lines.addByTwoPoints(
@@ -176,8 +220,8 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     )
 
     fretboard_end_line = lines.addByTwoPoints(
-        adsk.core.Point3D.create(-fretboard_end_distance, -width_at_fretboard_end / 2, 0),
-        adsk.core.Point3D.create(-fretboard_end_distance, width_at_fretboard_end / 2, 0)
+        adsk.core.Point3D.create(-fretboard_end_distance, -width_at_fretboard_end_parallel / 2, 0),
+        adsk.core.Point3D.create(-fretboard_end_distance, width_at_fretboard_end_parallel / 2, 0)
     )
 
     constraints.addCoincident(top_edge.startSketchPoint, nut_line.endSketchPoint)
@@ -185,6 +229,13 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
 
     constraints.addCoincident(top_edge.endSketchPoint, fretboard_end_line.endSketchPoint)
     constraints.addCoincident(bottom_edge.endSketchPoint, fretboard_end_line.startSketchPoint)
+
+    try:
+        # Make edges parallel to string lines (not colinear - edges are 1/8" wider on each side)
+        constraints.addParallel(top_edge, top_string_line)
+        constraints.addParallel(bottom_edge, bottom_string_line)
+    except Exception as e:
+        app.log(f'Warning: Could not add parallel constraints between edges and strings: {str(e)}')
 
     try:
         constraints.addSymmetry(top_edge, bottom_edge, centerline)
@@ -215,7 +266,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
 
         constraints.addMidPoint(fretboard_end_midpoint, fretboard_end_line)
 
-        fretboard_end_width_param = add_or_update_param('fretboard_end_width', width_at_fretboard_end, UNIT_IMPERIAL, 'Width at fretboard end')
+        fretboard_end_width_param = add_or_update_param('fretboard_end_width', width_at_fretboard_end_parallel, UNIT_IMPERIAL, 'Width at fretboard end')
 
         fretboard_end_width_dim = sketch.sketchDimensions.addDistanceDimension(
             fretboard_end_line.startSketchPoint,
@@ -229,7 +280,8 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
 
     last_fret_midpoint = None  # Track the last fret's midpoint for overhang dimension
     for i, fret_pos in enumerate(fret_positions, start=1):
-        width_at_fret = nut_width + (string_spacing_at_bridge - nut_width) * (fret_pos / scale_length)
+        # Calculate width at fret based on string positions (not nut width)
+        width_at_fret = nut_string_spacing + (string_spacing_at_bridge - nut_string_spacing) * (fret_pos / scale_length)
 
         fret_param = params.itemByName(f'fret_{i}_position')
 
