@@ -19,6 +19,8 @@ FRET_SPINNER_STEP = 1
 FRETBOARD_THICKNESS_CM = 0.6
 FRET_SLOT_WIDTH_CM = 0.06  # 0.6mm = 0.06cm (approximately 0.023 inches)
 FRETBOARD_OVERHANG_IN = 0.25  # Distance beyond last fret in inches
+BINDING_WIDTH_IN = 0.125  # Width of binding on each side (distance edges extend beyond strings)
+STRING_NUT_INSET_IN = 0.125  # Distance strings are inset from nut edges
 
 # Unit display labels
 UNIT_IMPERIAL = 'in'

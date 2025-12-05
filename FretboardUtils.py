@@ -11,6 +11,7 @@ from .constants import (
     DEFAULT_FRETBOARD_RADIUS_IN, DEFAULT_NUM_FRETS,
     MIN_FRETS, MAX_FRETS, FRET_SPINNER_STEP,
     FRETBOARD_THICKNESS_CM, FRETBOARD_OVERHANG_IN,
+    BINDING_WIDTH_IN, STRING_NUT_INSET_IN,
     UNIT_IMPERIAL, UNIT_METRIC, UNIT_NONE
 )
 from .unit_utils import convert_value_for_display, get_unit_label
@@ -21,7 +22,8 @@ ui  = app.userInterface
 
 def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
                     number_of_frets: int, scale_length: float,
-                    fretboard_radius: float, fretboard_overhang: float):
+                    fretboard_radius: float, fretboard_overhang: float,
+                    string_nut_inset: float, binding_width: float):
     """Create a guitar fretboard in Fusion 360.
 
     Args:
@@ -31,6 +33,8 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         scale_length: Scale length in cm (internal units)
         fretboard_radius: Radius of the fretboard in cm (internal units)
         fretboard_overhang: Distance beyond last fret in cm (internal units)
+        string_nut_inset: Distance strings are inset from nut edges in cm (internal units)
+        binding_width: Width of binding on each side (distance edges extend beyond strings) in cm (internal units)
     """
     design = adsk.fusion.Design.cast(app.activeProduct)
     rootComp = design.rootComponent
@@ -101,11 +105,8 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     except Exception as e:
         app.log(f'Error creating parameters: {str(e)}\n{traceback.format_exc()}')
 
-    # String edge offset from nut edges (1/8 inch inset)
-    string_edge_offset = 0.125 * CM_PER_INCH
-
-    # Actual string positions at the nut
-    nut_string_spacing = nut_width - (2 * string_edge_offset)
+    # Actual string positions at the nut (strings are inset from nut edges)
+    nut_string_spacing = nut_width - (2 * string_nut_inset)
 
     last_fret_distance = fret_positions[-1] if fret_positions else scale_length
     fretboard_end_distance = last_fret_distance + fretboard_overhang
@@ -192,18 +193,15 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     except Exception as e:
         app.log(f'Warning: Could not constrain string lines: {str(e)}')
 
-    # Fretboard edge offset - edges are 1/8" wider than strings on each side
-    fretboard_edge_offset = 0.125 * CM_PER_INCH
-
     # Calculate the string spacing at the fretboard end (extrapolating the string angle)
     string_half_width_at_end = (nut_string_spacing / 2) + ((string_spacing_at_bridge / 2 - nut_string_spacing / 2) / scale_length) * fretboard_end_distance
 
-    # Fretboard edges are 1/8" wider than strings on each side
-    fretboard_half_width_at_nut = (nut_string_spacing / 2) + fretboard_edge_offset
-    fretboard_half_width_at_end = string_half_width_at_end + fretboard_edge_offset
+    # Fretboard edges include binding width on each side
+    fretboard_half_width_at_nut = (nut_string_spacing / 2) + binding_width
+    fretboard_half_width_at_end = string_half_width_at_end + binding_width
     width_at_fretboard_end_parallel = 2 * fretboard_half_width_at_end
 
-    # Edges run parallel to strings but 1/8" wider on each side
+    # Edges run parallel to strings with binding width on each side
     top_edge = lines.addByTwoPoints(
         adsk.core.Point3D.create(0, fretboard_half_width_at_nut, 0),
         adsk.core.Point3D.create(-fretboard_end_distance, fretboard_half_width_at_end, 0)
@@ -384,6 +382,16 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
             fretboard_overhang_input.unitType = unit_type
             fretboard_overhang_input.tooltip = 'Distance beyond last fret to end of fretboard'
 
+            string_nut_inset_input = inputs.addValueInput('string_nut_inset', 'String Nut Inset',
+                               'cm', adsk.core.ValueInput.createByReal(STRING_NUT_INSET_IN * CM_PER_INCH))
+            string_nut_inset_input.unitType = unit_type
+            string_nut_inset_input.tooltip = 'Distance strings are inset from nut edges'
+
+            binding_width_input = inputs.addValueInput('binding_width', 'Binding Width',
+                               'cm', adsk.core.ValueInput.createByReal(BINDING_WIDTH_IN * CM_PER_INCH))
+            binding_width_input.unitType = unit_type
+            binding_width_input.tooltip = 'Width of binding on each side (distance fretboard edges extend beyond strings)'
+
             onExecute = FretboardCommandExecuteHandler()
             cmd.execute.add(onExecute)
             handlers.append(onExecute)
@@ -414,6 +422,8 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
             scale_length_cm = inputs.itemById('scale_length').value
             fretboard_radius_cm = inputs.itemById('fretboard_radius').value
             fretboard_overhang_cm = inputs.itemById('fretboard_overhang').value
+            string_nut_inset_cm = inputs.itemById('string_nut_inset').value
+            binding_width_cm = inputs.itemById('binding_width').value
 
             if nut_width_cm <= 0 or bridge_spacing_cm <= 0 or num_frets <= 0 or scale_length_cm <= 0:
                 ui.messageBox('Error: All values must be positive.')
@@ -423,8 +433,13 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
                 ui.messageBox('Error: Fretboard overhang must be non-negative.')
                 return
 
+            if string_nut_inset_cm < 0 or binding_width_cm < 0:
+                ui.messageBox('Error: String nut inset and binding width must be non-negative.')
+                return
+
             create_fretboard(nut_width_cm, bridge_spacing_cm, num_frets,
-                           scale_length_cm, fretboard_radius_cm, fretboard_overhang_cm)
+                           scale_length_cm, fretboard_radius_cm, fretboard_overhang_cm,
+                           string_nut_inset_cm, binding_width_cm)
 
             unit_label = get_unit_label(use_imperial)
             nut_width_display = convert_value_for_display(nut_width_cm, use_imperial)
