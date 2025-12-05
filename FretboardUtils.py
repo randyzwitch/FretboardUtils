@@ -1,6 +1,7 @@
 """This file acts as the main module for this script."""
 
 import traceback
+import time
 import adsk.core
 import adsk.fusion
 
@@ -23,7 +24,8 @@ ui  = app.userInterface
 def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
                     number_of_frets: int, scale_length: float,
                     fretboard_radius: float, fretboard_overhang: float,
-                    string_nut_inset: float, binding_width: float):
+                    string_nut_inset: float, binding_width: float,
+                    component_name: str = "Fretboard", overwrite_existing: bool = True):
     """Create a guitar fretboard in Fusion 360.
 
     Args:
@@ -35,13 +37,49 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         fretboard_overhang: Distance beyond last fret in cm (internal units)
         string_nut_inset: Distance strings are inset from nut edges in cm (internal units)
         binding_width: Width of binding on each side (distance edges extend beyond strings) in cm (internal units)
+        component_name: Base name for the component (default: "Fretboard")
+        overwrite_existing: If True, overwrite existing component with same name; if False, append timestamp
     """
     design = adsk.fusion.Design.cast(app.activeProduct)
     rootComp = design.rootComponent
 
-    sketches = rootComp.sketches
-    xyPlane = rootComp.xYConstructionPlane
+    # Determine final component name
+    final_component_name = component_name
+    if not overwrite_existing:
+        # Append unix timestamp to create unique name
+        timestamp = int(time.time())
+        final_component_name = f"{component_name}_{timestamp}"
+
+    # Find or create the component
+    target_occurrence = None
+    if overwrite_existing:
+        # Look for existing component with the same name
+        for occ in rootComp.occurrences:
+            if occ.component.name == component_name:
+                target_occurrence = occ
+                # Clear existing sketches and bodies in the component
+                comp = occ.component
+                # Remove all sketches
+                while comp.sketches.count > 0:
+                    comp.sketches.item(0).deleteMe()
+                # Remove all bodies
+                while comp.bRepBodies.count > 0:
+                    comp.bRepBodies.item(0).deleteMe()
+                break
+
+    if target_occurrence is None:
+        # Create a new component
+        transform = adsk.core.Matrix3D.create()
+        target_occurrence = rootComp.occurrences.addNewComponent(transform)
+        target_occurrence.component.name = final_component_name
+
+    # Use the component for creating the fretboard
+    targetComp = target_occurrence.component
+
+    sketches = targetComp.sketches
+    xyPlane = targetComp.xYConstructionPlane
     sketch = sketches.add(xyPlane)
+    sketch.name = "Fretboard Layout"
 
     fret_positions = calculate_fret_positions(scale_length, number_of_frets)
 
@@ -49,47 +87,28 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
 
     def add_or_update_param(name, value_cm, unit, comment):
         try:
-            if unit == UNIT_NONE:
-                value_to_store = value_cm
-                unit_str = UNIT_NONE
-            elif unit == UNIT_IMPERIAL:
-                value_to_store = value_cm
-                unit_str = UNIT_IMPERIAL
-            else:
-                value_to_store = value_cm
-                unit_str = UNIT_METRIC
-
             existing_param = params.itemByName(name)
             if existing_param:
-                existing_param.expression = str(value_to_store)
-                if unit_str:
-                    existing_param.unit = unit_str
+                # Update the expression - need to include unit to ensure proper interpretation
+                # The value comes in as cm, but we need to express it in the parameter's unit
+                if unit == UNIT_IMPERIAL:
+                    # Convert cm to inches for the expression
+                    value_in_inches = value_cm / CM_PER_INCH
+                    existing_param.expression = f'{value_in_inches} in'
+                elif unit == UNIT_NONE:
+                    # No unit, just use the value
+                    existing_param.expression = str(value_cm)
+                else:
+                    # Metric - value is already in cm
+                    existing_param.expression = f'{value_cm} cm'
                 return existing_param
             else:
-                valueInput = adsk.core.ValueInput.createByReal(value_to_store)
-                new_param = params.add(name, valueInput, unit_str if unit_str else UNIT_NONE, comment)
+                # Create new parameter - value is already in cm (internal units)
+                valueInput = adsk.core.ValueInput.createByReal(value_cm)
+                new_param = params.add(name, valueInput, unit if unit else '', comment)
                 return new_param
         except Exception as e:
-            app.log(f'Error adding parameter {name}: {str(e)}')
-            try:
-                existing_param = params.itemByName(name)
-                if existing_param:
-                    if unit == UNIT_NONE:
-                        value_to_store = value_cm
-                        unit_str = UNIT_NONE
-                    elif unit == UNIT_IMPERIAL:
-                        value_to_store = value_cm
-                        unit_str = UNIT_IMPERIAL
-                    else:
-                        value_to_store = value_cm
-                        unit_str = UNIT_METRIC
-
-                    existing_param.expression = str(value_to_store)
-                    if unit_str:
-                        existing_param.unit = unit_str
-                    return existing_param
-            except Exception as e2:
-                app.log(f'Error updating parameter {name}: {str(e2)}')
+            app.log(f'Error adding/updating parameter {name}: {str(e)}')
             return None
 
     try:
@@ -397,6 +416,14 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
             binding_width_input.unitType = unit_type
             binding_width_input.tooltip = 'Width of binding on each side (distance fretboard edges extend beyond strings)'
 
+            # Component name input
+            component_name_input = inputs.addStringValueInput('component_name', 'Component Name', 'Fretboard')
+            component_name_input.tooltip = 'Name for the fretboard component'
+
+            # Overwrite existing component checkbox
+            overwrite_input = inputs.addBoolValueInput('overwrite_existing', 'Overwrite Existing Component', True, '', True)
+            overwrite_input.tooltip = 'If checked, overwrites existing component with same name. If unchecked, appends timestamp to create new version.'
+
             onExecute = FretboardCommandExecuteHandler()
             cmd.execute.add(onExecute)
             handlers.append(onExecute)
@@ -429,6 +456,8 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
             fretboard_overhang_cm = inputs.itemById('fretboard_overhang').value
             string_nut_inset_cm = inputs.itemById('string_nut_inset').value
             binding_width_cm = inputs.itemById('binding_width').value
+            component_name = inputs.itemById('component_name').value
+            overwrite_existing = inputs.itemById('overwrite_existing').value
 
             if nut_width_cm <= 0 or bridge_spacing_cm <= 0 or num_frets <= 0 or scale_length_cm <= 0:
                 ui.messageBox('Error: All values must be positive.')
@@ -442,9 +471,14 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
                 ui.messageBox('Error: String nut inset and binding width must be non-negative.')
                 return
 
+            if not component_name or component_name.strip() == '':
+                ui.messageBox('Error: Component name cannot be empty.')
+                return
+
             create_fretboard(nut_width_cm, bridge_spacing_cm, num_frets,
                            scale_length_cm, fretboard_radius_cm, fretboard_overhang_cm,
-                           string_nut_inset_cm, binding_width_cm)
+                           string_nut_inset_cm, binding_width_cm,
+                           component_name.strip(), overwrite_existing)
 
             unit_label = get_unit_label(use_imperial)
             nut_width_display = convert_value_for_display(nut_width_cm, use_imperial)
@@ -452,7 +486,14 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
             scale_length_display = convert_value_for_display(scale_length_cm, use_imperial)
             fretboard_radius_display = convert_value_for_display(fretboard_radius_cm, use_imperial)
 
+            # Determine the actual component name that was created
+            actual_component_name = component_name.strip()
+            if not overwrite_existing:
+                timestamp = int(time.time())
+                actual_component_name = f"{component_name.strip()}_{timestamp}"
+
             ui.messageBox(f'Fretboard generated successfully!\n\n' +
+                         f'Component: {actual_component_name}\n' +
                          f'Parameters:\n' +
                          f'Nut width: {nut_width_display:.3f} {unit_label}\n' +
                          f'Bridge spacing: {bridge_spacing_display:.3f} {unit_label}\n' +
