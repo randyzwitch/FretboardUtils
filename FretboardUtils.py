@@ -400,47 +400,65 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
                 f'Using document units: {default_length_units}', 1, True)
             unit_info.isFullWidth = True
 
-            nut_width_input = inputs.addValueInput('nut_width', 'Nut Width',
+            # Basic Fretboard Parameters Group
+            fretboard_group = inputs.addGroupCommandInput('fretboard_group', 'Fretboard Parameters')
+            fretboard_group.isExpanded = True
+            fretboard_group.isEnabledCheckBoxDisplayed = False
+            fretboard_inputs = fretboard_group.children
+
+            nut_width_input = fretboard_inputs.addValueInput('nut_width', 'Nut Width',
                                'cm', adsk.core.ValueInput.createByReal(DEFAULT_NUT_WIDTH_IN * CM_PER_INCH))
             nut_width_input.unitType = unit_type
 
-            bridge_spacing_input = inputs.addValueInput('bridge_spacing', 'Bridge Spacing',
+            bridge_spacing_input = fretboard_inputs.addValueInput('bridge_spacing', 'Bridge Spacing',
                                'cm', adsk.core.ValueInput.createByReal(DEFAULT_BRIDGE_SPACING_IN * CM_PER_INCH))
             bridge_spacing_input.unitType = unit_type
 
-            num_frets_input = inputs.addIntegerSpinnerCommandInput('num_frets', 'Number of Frets',
+            num_frets_input = fretboard_inputs.addIntegerSpinnerCommandInput('num_frets', 'Number of Frets',
                                                 MIN_FRETS, MAX_FRETS, FRET_SPINNER_STEP, DEFAULT_NUM_FRETS)
             num_frets_input.isVisible = True
 
-            scale_length_input = inputs.addValueInput('scale_length', 'Scale Length',
+            scale_length_input = fretboard_inputs.addValueInput('scale_length', 'Scale Length',
                                'cm', adsk.core.ValueInput.createByReal(DEFAULT_SCALE_LENGTH_IN * CM_PER_INCH))
             scale_length_input.unitType = unit_type
 
-            fretboard_radius_input = inputs.addValueInput('fretboard_radius', 'Fretboard Radius',
+            fretboard_radius_input = fretboard_inputs.addValueInput('fretboard_radius', 'Fretboard Radius',
                                'cm', adsk.core.ValueInput.createByReal(DEFAULT_FRETBOARD_RADIUS_IN * CM_PER_INCH))
             fretboard_radius_input.unitType = unit_type
 
-            fretboard_overhang_input = inputs.addValueInput('fretboard_overhang', 'Fretboard Overhang',
+            # Advanced Parameters Group
+            advanced_group = inputs.addGroupCommandInput('advanced_group', 'Advanced Parameters')
+            advanced_group.isExpanded = False
+            advanced_group.isEnabledCheckBoxDisplayed = False
+            advanced_inputs = advanced_group.children
+
+            fretboard_overhang_input = advanced_inputs.addValueInput('fretboard_overhang', 'Fretboard Overhang',
                                'cm', adsk.core.ValueInput.createByReal(FRETBOARD_OVERHANG_IN * CM_PER_INCH))
             fretboard_overhang_input.unitType = unit_type
             fretboard_overhang_input.tooltip = 'Distance beyond last fret to end of fretboard'
 
-            string_nut_inset_input = inputs.addValueInput('string_nut_inset', 'String Nut Inset',
+            string_nut_inset_input = advanced_inputs.addValueInput('string_nut_inset', 'String Nut Inset',
                                'cm', adsk.core.ValueInput.createByReal(STRING_NUT_INSET_IN * CM_PER_INCH))
             string_nut_inset_input.unitType = unit_type
             string_nut_inset_input.tooltip = 'Distance strings are inset from nut edges'
 
-            binding_width_input = inputs.addValueInput('binding_width', 'Binding Width',
+            binding_width_input = advanced_inputs.addValueInput('binding_width', 'Binding Width',
                                'cm', adsk.core.ValueInput.createByReal(BINDING_WIDTH_IN * CM_PER_INCH))
             binding_width_input.unitType = unit_type
             binding_width_input.tooltip = 'Width of binding on each side (distance fretboard edges extend beyond strings)'
 
+            # Component Settings Group
+            component_group = inputs.addGroupCommandInput('component_group', 'Component Settings')
+            component_group.isExpanded = True
+            component_group.isEnabledCheckBoxDisplayed = False
+            component_inputs = component_group.children
+
             # Component name input
-            component_name_input = inputs.addStringValueInput('component_name', 'Component Name', 'Fretboard')
+            component_name_input = component_inputs.addStringValueInput('component_name', 'Component Name', 'Fretboard')
             component_name_input.tooltip = 'Name for the fretboard component'
 
             # Overwrite existing component checkbox
-            overwrite_input = inputs.addBoolValueInput('overwrite_existing', 'Overwrite Existing Component', True, '', True)
+            overwrite_input = component_inputs.addBoolValueInput('overwrite_existing', 'Overwrite Existing Component', True, '', True)
             overwrite_input.tooltip = 'If checked, overwrites existing component with same name. If unchecked, appends timestamp to create new version.'
 
             onExecute = FretboardCommandExecuteHandler()
