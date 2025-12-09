@@ -359,6 +359,20 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         except Exception as e:
             app.log(f'Warning: Could not create overhang dimension: {str(e)}')
 
+class FretboardCommandDestroyHandler(adsk.core.CommandEventHandler):
+    """Handler for when the command is destroyed (dialog closed)."""
+
+    def __init__(self):
+        super().__init__()
+
+    def notify(self, args):
+        try:
+            # Clean up handlers when command is destroyed
+            adsk.terminate()
+        except:  #pylint:disable=bare-except
+            app.log(f'Failed:\n{traceback.format_exc()}')
+
+
 class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
     """Handler for when the command is created."""
 
@@ -368,6 +382,11 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
     def notify(self, args):
         try:
             cmd = args.command
+
+            # Add handler for when the command is destroyed
+            onDestroy = FretboardCommandDestroyHandler()
+            cmd.destroy.add(onDestroy)
+            handlers.append(onDestroy)
             inputs = cmd.commandInputs
 
             design = adsk.fusion.Design.cast(app.activeProduct)
@@ -525,6 +544,7 @@ def show_fretboard_dialog():
 
         cmdDef.execute()
 
+        # Keep the script alive while the command dialog is open
         adsk.autoTerminate(False)
 
     except:  #pylint:disable=bare-except
