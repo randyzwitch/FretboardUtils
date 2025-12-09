@@ -23,7 +23,7 @@ ui  = app.userInterface
 
 def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
                     number_of_frets: int, scale_length: float,
-                    fretboard_radius: float, fretboard_overhang: float,
+                    fretboard_radius_nut: float, fretboard_radius_end: float, fretboard_overhang: float,
                     string_nut_inset: float, binding_width: float,
                     component_name: str = "Fretboard", overwrite_existing: bool = True):
     """Create a guitar fretboard in Fusion 360.
@@ -33,7 +33,8 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         string_spacing_at_bridge: Width at the bridge in cm (internal units)
         number_of_frets: Number of frets
         scale_length: Scale length in cm (internal units)
-        fretboard_radius: Radius of the fretboard in cm (internal units)
+        fretboard_radius_nut: Radius of the fretboard at the nut in cm (internal units)
+        fretboard_radius_end: Radius of the fretboard at the end in cm (internal units)
         fretboard_overhang: Distance beyond last fret in cm (internal units)
         string_nut_inset: Distance strings are inset from nut edges in cm (internal units)
         binding_width: Width of binding on each side (distance edges extend beyond strings) in cm (internal units)
@@ -123,7 +124,8 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         add_or_update_param('nut_width', nut_width, UNIT_IMPERIAL, 'Nut width')
         add_or_update_param('bridge_spacing', string_spacing_at_bridge, UNIT_IMPERIAL, 'Bridge spacing')
         add_or_update_param('scale_length', scale_length, UNIT_IMPERIAL, 'Scale length')
-        add_or_update_param('fretboard_radius', fretboard_radius, UNIT_IMPERIAL, 'Fretboard radius')
+        add_or_update_param('fretboard_radius_nut', fretboard_radius_nut, UNIT_IMPERIAL, 'Fretboard radius at nut')
+        add_or_update_param('fretboard_radius_end', fretboard_radius_end, UNIT_IMPERIAL, 'Fretboard radius at end')
         add_or_update_param('number_of_frets', number_of_frets, UNIT_NONE, 'Number of frets')
         add_or_update_param('binding_width', binding_width, UNIT_IMPERIAL, 'Binding width')
         add_or_update_param('string_nut_inset', string_nut_inset, UNIT_IMPERIAL, 'String nut inset')
@@ -383,12 +385,12 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             arcs = sketch_yz.sketchCurves.sketchArcs
 
             # Calculate the depth offset for the arc control point using circular geometry
-            # For a chord of length nut_width and radius fretboard_radius:
+            # For a chord of length nut_width and radius fretboard_radius_nut:
             # depth offset = radius - sqrt(radius² - (chord/2)²)
             # This accounts for the sagitta (height) of the circular arc
             import math
             half_chord = nut_width / 2
-            depth_offset = fretboard_radius - math.sqrt(fretboard_radius**2 - half_chord**2)
+            depth_offset = fretboard_radius_nut - math.sqrt(fretboard_radius_nut**2 - half_chord**2)
 
             # Convert global 3D coordinates to sketch space (YZ plane coordinates)
             # For YZ plane: global (X, Y, Z) maps to sketch local coordinates
@@ -418,7 +420,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
                     radius_arc,
                     dim_position_sketch
                 )
-                radius_dim.parameter.expression = 'fretboard_radius'
+                radius_dim.parameter.expression = 'fretboard_radius_nut'
             except Exception as e:
                 app.log(f'Warning: Could not add radius dimension to arc: {str(e)}')
 
@@ -467,7 +469,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             # Calculate the depth offset for the arc control point
             import math
             half_chord_end = width_at_fretboard_end_parallel / 2
-            depth_offset_end = fretboard_radius - math.sqrt(fretboard_radius**2 - half_chord_end**2)
+            depth_offset_end = fretboard_radius_end - math.sqrt(fretboard_radius_end**2 - half_chord_end**2)
 
             # Convert global 3D coordinates to sketch space
             # Start point: global (-fretboard_end_distance, -width_at_fretboard_end_parallel/2, 0)
@@ -494,7 +496,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
                     end_radius_arc,
                     dim_position_end_sketch
                 )
-                end_radius_dim.parameter.expression = 'fretboard_radius'
+                end_radius_dim.parameter.expression = 'fretboard_radius_end'
             except Exception as e:
                 app.log(f'Warning: Could not add radius dimension to fretboard end arc: {str(e)}')
 
@@ -578,9 +580,13 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
                                'cm', adsk.core.ValueInput.createByReal(DEFAULT_SCALE_LENGTH_IN * CM_PER_INCH))
             scale_length_input.unitType = unit_type
 
-            fretboard_radius_input = fretboard_inputs.addValueInput('fretboard_radius', 'Fretboard Radius',
+            fretboard_radius_nut_input = fretboard_inputs.addValueInput('fretboard_radius_nut', 'Fretboard Radius (Nut)',
                                'cm', adsk.core.ValueInput.createByReal(DEFAULT_FRETBOARD_RADIUS_IN * CM_PER_INCH))
-            fretboard_radius_input.unitType = unit_type
+            fretboard_radius_nut_input.unitType = unit_type
+
+            fretboard_radius_end_input = fretboard_inputs.addValueInput('fretboard_radius_end', 'Fretboard Radius (End)',
+                               'cm', adsk.core.ValueInput.createByReal(DEFAULT_FRETBOARD_RADIUS_IN * CM_PER_INCH))
+            fretboard_radius_end_input.unitType = unit_type
 
             # Advanced Parameters Group
             advanced_group = inputs.addGroupCommandInput('advanced_group', 'Advanced Parameters')
@@ -645,7 +651,8 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
             bridge_spacing_cm = inputs.itemById('bridge_spacing').value
             num_frets = inputs.itemById('num_frets').value
             scale_length_cm = inputs.itemById('scale_length').value
-            fretboard_radius_cm = inputs.itemById('fretboard_radius').value
+            fretboard_radius_nut_cm = inputs.itemById('fretboard_radius_nut').value
+            fretboard_radius_end_cm = inputs.itemById('fretboard_radius_end').value
             fretboard_overhang_cm = inputs.itemById('fretboard_overhang').value
             string_nut_inset_cm = inputs.itemById('string_nut_inset').value
             binding_width_cm = inputs.itemById('binding_width').value
@@ -669,7 +676,7 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
                 return
 
             create_fretboard(nut_width_cm, bridge_spacing_cm, num_frets,
-                           scale_length_cm, fretboard_radius_cm, fretboard_overhang_cm,
+                           scale_length_cm, fretboard_radius_nut_cm, fretboard_radius_end_cm, fretboard_overhang_cm,
                            string_nut_inset_cm, binding_width_cm,
                            component_name.strip(), overwrite_existing)
 
@@ -677,7 +684,8 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
             nut_width_display = convert_value_for_display(nut_width_cm, use_imperial)
             bridge_spacing_display = convert_value_for_display(bridge_spacing_cm, use_imperial)
             scale_length_display = convert_value_for_display(scale_length_cm, use_imperial)
-            fretboard_radius_display = convert_value_for_display(fretboard_radius_cm, use_imperial)
+            fretboard_radius_nut_display = convert_value_for_display(fretboard_radius_nut_cm, use_imperial)
+            fretboard_radius_end_display = convert_value_for_display(fretboard_radius_end_cm, use_imperial)
 
             # Determine the actual component name that was created
             actual_component_name = component_name.strip()
@@ -692,7 +700,8 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
                          f'Bridge spacing: {bridge_spacing_display:.3f} {unit_label}\n' +
                          f'Number of frets: {num_frets}\n' +
                          f'Scale length: {scale_length_display:.3f} {unit_label}\n' +
-                         f'Fretboard radius: {fretboard_radius_display:.3f} {unit_label}')
+                         f'Fretboard radius (nut): {fretboard_radius_nut_display:.3f} {unit_label}\n' +
+                         f'Fretboard radius (end): {fretboard_radius_end_display:.3f} {unit_label}')
 
         except:  #pylint:disable=bare-except
             app.log(f'Failed:\n{traceback.format_exc()}')
