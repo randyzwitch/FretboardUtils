@@ -81,7 +81,15 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     sketch = sketches.add(xyPlane)
     sketch.name = "Fretboard Layout"
 
+    # Create a second sketch on the YZ plane
+    yzPlane = targetComp.yZConstructionPlane
+    sketch_yz = sketches.add(yzPlane)
+    sketch_yz.name = "Nut Radius Arc"
+
     fret_positions = calculate_fret_positions(scale_length, number_of_frets)
+
+    # Store nut_line reference for later projection (will be created below)
+    nut_line_ref = None
 
     params = design.userParameters
 
@@ -240,6 +248,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         adsk.core.Point3D.create(0, -nut_width / 2, 0),
         adsk.core.Point3D.create(0, nut_width / 2, 0)
     )
+    nut_line_ref = nut_line
 
     fretboard_end_line = lines.addByTwoPoints(
         adsk.core.Point3D.create(-fretboard_end_distance, -width_at_fretboard_end_parallel / 2, 0),
@@ -358,6 +367,77 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             overhang_dim.parameter.expression = 'fretboard_overhang'
         except Exception as e:
             app.log(f'Warning: Could not create overhang dimension: {str(e)}')
+
+    # Project the nut line into the YZ plane sketch
+    if nut_line_ref:
+        try:
+            # Create a collection to hold the entities to project
+            entities_to_project = adsk.core.ObjectCollection.create()
+            entities_to_project.add(nut_line_ref)
+
+            # Project the nut line into the YZ sketch
+            projected_entities = sketch_yz.project(entities_to_project)
+
+            # Create a 3-point arc in the YZ sketch
+            # The arc will use the nut width endpoints and a control point based on fretboard radius
+            arcs = sketch_yz.sketchCurves.sketchArcs
+
+            # Calculate the depth offset for the arc control point using circular geometry
+            # For a chord of length nut_width and radius fretboard_radius:
+            # depth offset = radius - sqrt(radius² - (chord/2)²)
+            # This accounts for the sagitta (height) of the circular arc
+            import math
+            half_chord = nut_width / 2
+            depth_offset = fretboard_radius - math.sqrt(fretboard_radius**2 - half_chord**2)
+
+            # Convert global 3D coordinates to sketch space (YZ plane coordinates)
+            # For YZ plane: global (X, Y, Z) maps to sketch local coordinates
+            # Start point: global (0, -nut_width/2, 0)
+            start_point_3d = adsk.core.Point3D.create(0, -nut_width / 2, 0)
+            start_point = sketch_yz.modelToSketchSpace(start_point_3d)
+
+            # End point: global (0, nut_width/2, 0)
+            end_point_3d = adsk.core.Point3D.create(0, nut_width / 2, 0)
+            end_point = sketch_yz.modelToSketchSpace(end_point_3d)
+
+            # Control point: We want global (0, 0, -depth_offset) but modelToSketchSpace flips the sign
+            # Global Z=-depth_offset maps to sketch X=+depth_offset, so use positive to get negative sketch X
+            control_point_3d = adsk.core.Point3D.create(0, 0, depth_offset)
+            control_point = sketch_yz.modelToSketchSpace(control_point_3d)
+
+            # Create the 3-point arc using sketch space coordinates
+            radius_arc = arcs.addByThreePoints(start_point, control_point, end_point)
+
+            # Add radius dimension constraint tied to fretboard_radius parameter
+            try:
+                # Position the dimension at a visible location
+                dim_position = adsk.core.Point3D.create(0, 0, depth_offset / 2)
+                dim_position_sketch = sketch_yz.modelToSketchSpace(dim_position)
+
+                radius_dim = sketch_yz.sketchDimensions.addRadialDimension(
+                    radius_arc,
+                    dim_position_sketch
+                )
+                radius_dim.parameter.expression = 'fretboard_radius'
+            except Exception as e:
+                app.log(f'Warning: Could not add radius dimension to arc: {str(e)}')
+
+            # Add coincident constraints between arc endpoints and projected line endpoints
+            yz_constraints = sketch_yz.geometricConstraints
+            if projected_entities and projected_entities.count > 0:
+                projected_line = projected_entities.item(0)
+
+                try:
+                    # First coincident: arc start to line end
+                    yz_constraints.addCoincident(radius_arc.startSketchPoint, projected_line.endSketchPoint)
+
+                    # Second coincident: arc end to line start
+                    yz_constraints.addCoincident(radius_arc.endSketchPoint, projected_line.startSketchPoint)
+                except Exception as e:
+                    app.log(f'Warning: Could not add coincident constraints to arc: {str(e)}')
+
+        except Exception as e:
+            app.log(f'Warning: Could not project nut line or create arc in YZ sketch: {str(e)}')
 
 class FretboardCommandDestroyHandler(adsk.core.CommandEventHandler):
     """Handler for when the command is destroyed (dialog closed)."""
