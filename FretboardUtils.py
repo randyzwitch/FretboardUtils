@@ -439,6 +439,82 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         except Exception as e:
             app.log(f'Warning: Could not project nut line or create arc in YZ sketch: {str(e)}')
 
+    # Create a third sketch for the fretboard end radius arc
+    try:
+        # Create a construction plane at the fretboard end position
+        planes = targetComp.constructionPlanes
+        planeInput = planes.createInput()
+
+        # Create an offset plane from the YZ plane at the fretboard end distance
+        planeInput.setByOffset(yzPlane, adsk.core.ValueInput.createByReal(-fretboard_end_distance))
+        fretboard_end_plane = planes.add(planeInput)
+        fretboard_end_plane.name = "Fretboard End Plane"
+
+        # Create sketch on the new construction plane
+        fretboard_end_sketch = sketches.add(fretboard_end_plane)
+        fretboard_end_sketch.name = "Fretboard End Radius Arc"
+
+        # Project the fretboard_end_line into this sketch
+        if fretboard_end_line:
+            entities_to_project_end = adsk.core.ObjectCollection.create()
+            entities_to_project_end.add(fretboard_end_line)
+
+            projected_end_entities = fretboard_end_sketch.project(entities_to_project_end)
+
+            # Create a 3-point arc in the fretboard end sketch
+            end_arcs = fretboard_end_sketch.sketchCurves.sketchArcs
+
+            # Calculate the depth offset for the arc control point
+            import math
+            half_chord_end = width_at_fretboard_end_parallel / 2
+            depth_offset_end = fretboard_radius - math.sqrt(fretboard_radius**2 - half_chord_end**2)
+
+            # Convert global 3D coordinates to sketch space
+            # Start point: global (-fretboard_end_distance, -width_at_fretboard_end_parallel/2, 0)
+            start_point_end_3d = adsk.core.Point3D.create(-fretboard_end_distance, -width_at_fretboard_end_parallel / 2, 0)
+            start_point_end = fretboard_end_sketch.modelToSketchSpace(start_point_end_3d)
+
+            # End point: global (-fretboard_end_distance, width_at_fretboard_end_parallel/2, 0)
+            end_point_end_3d = adsk.core.Point3D.create(-fretboard_end_distance, width_at_fretboard_end_parallel / 2, 0)
+            end_point_end = fretboard_end_sketch.modelToSketchSpace(end_point_end_3d)
+
+            # Control point: global (-fretboard_end_distance, 0, +depth_offset_end)
+            control_point_end_3d = adsk.core.Point3D.create(-fretboard_end_distance, 0, depth_offset_end)
+            control_point_end = fretboard_end_sketch.modelToSketchSpace(control_point_end_3d)
+
+            # Create the 3-point arc
+            end_radius_arc = end_arcs.addByThreePoints(start_point_end, control_point_end, end_point_end)
+
+            # Add radius dimension constraint
+            try:
+                dim_position_end = adsk.core.Point3D.create(-fretboard_end_distance, 0, depth_offset_end / 2)
+                dim_position_end_sketch = fretboard_end_sketch.modelToSketchSpace(dim_position_end)
+
+                end_radius_dim = fretboard_end_sketch.sketchDimensions.addRadialDimension(
+                    end_radius_arc,
+                    dim_position_end_sketch
+                )
+                end_radius_dim.parameter.expression = 'fretboard_radius'
+            except Exception as e:
+                app.log(f'Warning: Could not add radius dimension to fretboard end arc: {str(e)}')
+
+            # Add coincident constraints
+            end_constraints = fretboard_end_sketch.geometricConstraints
+            if projected_end_entities and projected_end_entities.count > 0:
+                projected_end_line = projected_end_entities.item(0)
+
+                try:
+                    # First coincident: arc start to line end
+                    end_constraints.addCoincident(end_radius_arc.startSketchPoint, projected_end_line.endSketchPoint)
+
+                    # Second coincident: arc end to line start
+                    end_constraints.addCoincident(end_radius_arc.endSketchPoint, projected_end_line.startSketchPoint)
+                except Exception as e:
+                    app.log(f'Warning: Could not add coincident constraints to fretboard end arc: {str(e)}')
+
+    except Exception as e:
+        app.log(f'Warning: Could not create fretboard end radius arc: {str(e)}')
+
 class FretboardCommandDestroyHandler(adsk.core.CommandEventHandler):
     """Handler for when the command is destroyed (dialog closed)."""
 
