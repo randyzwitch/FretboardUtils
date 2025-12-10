@@ -66,58 +66,40 @@ def create_fretboard_body(targetComp, nut_sketch, end_sketch, fretboard_thicknes
         if extrude_distance <= 0:
             return loft_body
 
-        # Instead of extruding the curved bottom face, we need to:
-        # 1. Create a plane at Z = min_z - extrude_distance (the target bottom)
-        # 2. Extrude the bottom profile UP to the curved surface
+        # Find the bottom face of the loft body and extrude it downward
+        # The bottom face is the one with the minimum Z value
+        bottom_face = None
+        min_face_z = float('inf')
 
-        # Find the straight edges at the bottom of each profile (these form the flat bottom)
-        # We'll look for the nut and end sketches and get their bottom straight lines
+        for face in loft_body.faces:
+            # Get the centroid of the face to check its Z position
+            centroid = face.centroid
+            if centroid.z < min_face_z:
+                min_face_z = centroid.z
+                bottom_face = face
 
-        # Create a construction plane at the new bottom location
-        planes = targetComp.constructionPlanes
-        plane_input = planes.createInput()
+        if bottom_face:
+            # Create an extrude input using the bottom face
+            extrudes = targetComp.features.extrudeFeatures
 
-        # Create a plane offset from XY plane at the new bottom position
-        xy_plane = targetComp.xYConstructionPlane
-        bottom_z = min_z - extrude_distance
-        plane_input.setByOffset(xy_plane, adsk.core.ValueInput.createByReal(bottom_z))
-        bottom_plane = planes.add(plane_input)
-        bottom_plane.name = "Fretboard Bottom Plane"
+            # Create a collection with the bottom face
+            face_collection = adsk.core.ObjectCollection.create()
+            face_collection.add(bottom_face)
 
-        # Create a sketch on this plane for the bottom profile
-        sketches = targetComp.sketches
-        bottom_sketch = sketches.add(bottom_plane)
-        bottom_sketch.name = "Fretboard Bottom"
+            extrude_input = extrudes.createInput(
+                face_collection,
+                adsk.fusion.FeatureOperations.JoinFeatureOperation
+            )
 
-        # Project the bottom edges of the loft body onto this sketch
-        # The bottom edges are the straight lines from the profiles
-        entities_to_project = adsk.core.ObjectCollection.create()
+            # Extrude downward - use one direction extent
+            distance = adsk.core.ValueInput.createByReal(extrude_distance)
+            distance_extent = adsk.fusion.DistanceExtentDefinition.create(distance)
+            extrude_input.setOneSideExtent(
+                distance_extent,
+                adsk.fusion.ExtentDirections.PositiveExtentDirection
+            )
 
-        # Find edges at or near min_z (the straight bottom edges)
-        for edge in loft_body.edges:
-            # Get the edge's bounding box to check if it's at the bottom
-            edge_box = edge.boundingBox
-            if abs(edge_box.minPoint.z - min_z) < 0.001:  # Within 0.001 cm tolerance
-                entities_to_project.add(edge)
-
-        if entities_to_project.count > 0:
-            bottom_sketch.project(entities_to_project)
-
-            # Now extrude this bottom profile upward to join with the loft body
-            if bottom_sketch.profiles.count > 0:
-                bottom_profile = bottom_sketch.profiles.item(0)
-
-                extrudes = targetComp.features.extrudeFeatures
-                extrude_input = extrudes.createInput(
-                    bottom_profile,
-                    adsk.fusion.FeatureOperations.JoinFeatureOperation
-                )
-
-                # Extrude upward to fill the gap
-                distance = adsk.core.ValueInput.createByReal(extrude_distance)
-                extrude_input.setDistanceExtent(False, distance)
-
-                extrudes.add(extrude_input)
+            extrudes.add(extrude_input)
 
         return loft_body
 
