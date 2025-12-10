@@ -1,5 +1,6 @@
 """This file acts as the main module for this script."""
 
+import math
 import traceback
 import time
 import adsk.core
@@ -388,7 +389,6 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             # For a chord of length nut_width and radius fretboard_radius_nut:
             # depth offset = radius - sqrt(radius² - (chord/2)²)
             # This accounts for the sagitta (height) of the circular arc
-            import math
             half_chord = nut_width / 2
             depth_offset = fretboard_radius_nut - math.sqrt(fretboard_radius_nut**2 - half_chord**2)
 
@@ -467,7 +467,6 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             end_arcs = fretboard_end_sketch.sketchCurves.sketchArcs
 
             # Calculate the depth offset for the arc control point
-            import math
             half_chord_end = width_at_fretboard_end_parallel / 2
             depth_offset_end = fretboard_radius_end - math.sqrt(fretboard_radius_end**2 - half_chord_end**2)
 
