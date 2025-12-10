@@ -19,6 +19,7 @@ from .unit_utils import convert_value_for_display, get_unit_label
 from .component_utils import get_or_create_component
 from .parameter_utils import create_user_parameters
 from .sketch_utils import create_fretboard_layout_sketch, create_radius_arc_with_constraints
+from .body_utils import create_fretboard_body
 
 app = adsk.core.Application.get()
 ui  = app.userInterface
@@ -81,11 +82,14 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     )
 
     # Create the nut radius arc
+    nut_arc = None
     if nut_line_ref:
-        create_radius_arc_with_constraints(sketch_yz, nut_line_ref, nut_width,
-                                          fretboard_radius_nut, 0.0, 'fretboard_radius_nut')
+        nut_arc = create_radius_arc_with_constraints(sketch_yz, nut_line_ref, nut_width,
+                                                     fretboard_radius_nut, 0.0, 'fretboard_radius_nut')
 
     # Create a third sketch for the fretboard end radius arc
+    end_arc = None
+    fretboard_end_sketch = None
     try:
         # Create a construction plane at the fretboard end position
         planes = targetComp.constructionPlanes
@@ -102,12 +106,22 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
 
         # Create the fretboard end radius arc
         if fretboard_end_line:
-            create_radius_arc_with_constraints(fretboard_end_sketch, fretboard_end_line,
-                                              width_at_fretboard_end_parallel, fretboard_radius_end,
-                                              -fretboard_end_distance, 'fretboard_radius_end')
+            end_arc = create_radius_arc_with_constraints(fretboard_end_sketch, fretboard_end_line,
+                                                         width_at_fretboard_end_parallel, fretboard_radius_end,
+                                                         -fretboard_end_distance, 'fretboard_radius_end')
 
     except Exception as e:
         app.log(f'Warning: Could not create fretboard end radius arc: {str(e)}')
+
+    # Create the 3D fretboard body by lofting between the sketches
+    if nut_arc and end_arc and fretboard_end_sketch:
+        fretboard_body = create_fretboard_body(targetComp, sketch_yz, fretboard_end_sketch, FRETBOARD_THICKNESS_CM)
+        if fretboard_body:
+            fretboard_body.name = final_component_name
+        else:
+            app.log('Warning: Could not create fretboard body')
+    else:
+        app.log('Warning: Could not create body - missing sketch or arc references')
 
 class FretboardCommandDestroyHandler(adsk.core.CommandEventHandler):
     """Handler for when the command is destroyed (dialog closed)."""
