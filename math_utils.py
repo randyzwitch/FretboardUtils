@@ -1,4 +1,26 @@
-"""Fret position calculation utilities for guitar/bass fretboards."""
+"""Mathematical utility functions for fretboard calculations.
+
+This module contains pure mathematical functions with no dependencies on Fusion 360 APIs.
+"""
+
+import math
+
+
+def calculate_arc_sagitta(chord_width: float, radius: float) -> float:
+    """Calculate the sagitta (height) of a circular arc.
+
+    For a circular arc with a given chord width and radius, this calculates
+    the perpendicular distance from the chord midpoint to the arc.
+
+    Args:
+        chord_width: The width of the chord
+        radius: The radius of the circle
+
+    Returns:
+        The sagitta (depth offset) of the arc
+    """
+    half_chord = chord_width / 2
+    return radius - math.sqrt(radius**2 - half_chord**2)
 
 
 def calculate_fret_positions(scale_length: float, number_of_frets: int) -> list:
