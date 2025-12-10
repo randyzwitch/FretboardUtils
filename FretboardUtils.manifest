@@ -1,12 +1,12 @@
 {
 	"autodeskProduct":	"Fusion",
-	"type":	"script",
+	"type":	"addin",
 	"author":	"Randy Zwitch",
 	"description":	{
-		"":	""
+		"":	"Guitar fretboard generator with customizable parameters including compound radius support"
 	},
-	"version":	"",
+	"version":	"1.0.0",
+	"runOnStartup":	false,
 	"supportedOS":	"windows|mac",
-	"editEnabled":	true,
-	"iconFilename":	"ScriptIcon.svg"
+	"editEnabled":	true
 }

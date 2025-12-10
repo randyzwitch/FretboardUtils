@@ -328,34 +328,52 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
 handlers = []
 
 
-def show_fretboard_dialog():
-    """Display a custom dialog to get fretboard parameters from the user."""
+def run(context):
+    """Called when the add-in is started (loaded)."""
     try:
+        # Register the command definition
         cmdDef = ui.commandDefinitions.itemById('fretboardGenerator')
         if not cmdDef:
             cmdDef = ui.commandDefinitions.addButtonDefinition(
                 'fretboardGenerator',
                 'Fretboard Generator',
-                'Generate a guitar fretboard with custom parameters'
+                'Generate a guitar fretboard with custom parameters',
+                ''  # No icon for now
             )
 
+        # Connect the command created event
         onCommandCreated = FretboardCommandCreatedHandler()
         cmdDef.commandCreated.add(onCommandCreated)
         handlers.append(onCommandCreated)
 
-        cmdDef.execute()
+        # Add the command to the CREATE panel in the MODEL workspace
+        workspace = ui.workspaces.itemById('FusionSolidEnvironment')
+        panel = workspace.toolbarPanels.itemById('SolidCreatePanel')
 
-        # Keep the script alive while the command dialog is open
-        adsk.autoTerminate(False)
+        # Add button control to panel (check if it already exists first)
+        cmdControl = panel.controls.itemById('fretboardGenerator')
+        if not cmdControl:
+            cmdControl = panel.controls.addCommand(cmdDef)
+            cmdControl.isPromoted = False  # Don't promote to main toolbar by default
 
     except:  #pylint:disable=bare-except
-        app.log(f'Failed:\n{traceback.format_exc()}')
+        ui.messageBox(f'Failed to start add-in:\n{traceback.format_exc()}')
 
 
-def run(_context: str):
-    """This function is called by Fusion when the script is run."""
-
+def stop(context):
+    """Called when the add-in is stopped (unloaded)."""
     try:
-        show_fretboard_dialog()
+        # Remove the button from the panel
+        workspace = ui.workspaces.itemById('FusionSolidEnvironment')
+        panel = workspace.toolbarPanels.itemById('SolidCreatePanel')
+        cmdControl = panel.controls.itemById('fretboardGenerator')
+        if cmdControl:
+            cmdControl.deleteMe()
+
+        # Remove the command definition
+        cmdDef = ui.commandDefinitions.itemById('fretboardGenerator')
+        if cmdDef:
+            cmdDef.deleteMe()
+
     except:  #pylint:disable=bare-except
-        app.log(f'Failed:\n{traceback.format_exc()}')
+        ui.messageBox(f'Failed to stop add-in:\n{traceback.format_exc()}')
