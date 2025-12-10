@@ -170,6 +170,329 @@ def create_user_parameters(design, nut_width: float, string_spacing_at_bridge: f
 
 
 # ============================================================================
+# Sketch Creation Functions
+# ============================================================================
+
+def create_fretboard_layout_sketch(sketch, params, nut_width: float, string_spacing_at_bridge: float,
+                                   scale_length: float, nut_string_spacing: float,
+                                   fretboard_end_distance: float, fret_positions: list,
+                                   fretboard_overhang: float):
+    """Create the main fretboard layout sketch with all construction lines and frets.
+
+    Args:
+        sketch: The XY plane sketch to create layout in
+        params: Design user parameters
+        nut_width: Width at the nut in cm
+        string_spacing_at_bridge: Width at the bridge in cm
+        scale_length: Scale length in cm
+        nut_string_spacing: Actual string spacing at nut (after inset)
+        fretboard_end_distance: Distance from nut to fretboard end
+        fret_positions: List of fret positions from nut
+        fretboard_overhang: Distance beyond last fret
+
+    Returns:
+        Tuple of (nut_line, fretboard_end_line, width_at_fretboard_end_parallel) for later use
+    """
+    lines = sketch.sketchCurves.sketchLines
+    constraints = sketch.geometricConstraints
+
+    # Calculate widths
+    last_fret_distance = fret_positions[-1] if fret_positions else scale_length
+    width_at_last_fret = nut_string_spacing + (string_spacing_at_bridge - nut_string_spacing) * (last_fret_distance / scale_length)
+
+    # Fretboard edges
+    fretboard_half_width_at_nut = nut_width / 2
+    fretboard_half_width_at_end = fretboard_half_width_at_nut + ((string_spacing_at_bridge / 2 - nut_string_spacing / 2) / scale_length) * fretboard_end_distance
+    width_at_fretboard_end_parallel = 2 * fretboard_half_width_at_end
+
+    # Create centerline
+    centerline = lines.addByTwoPoints(
+        adsk.core.Point3D.create(0, 0, 0),
+        adsk.core.Point3D.create(-scale_length, 0, 0)
+    )
+    centerline.isConstruction = True
+
+    constraints.addHorizontal(centerline)
+    constraints.addCoincident(centerline.startSketchPoint, sketch.originPoint)
+
+    # Add scale length dimension
+    try:
+        centerline_dim = sketch.sketchDimensions.addDistanceDimension(
+            centerline.startSketchPoint,
+            centerline.endSketchPoint,
+            adsk.fusion.DimensionOrientations.AlignedDimensionOrientation,
+            adsk.core.Point3D.create(-scale_length / 2, -0.5, 0)
+        )
+        centerline_dim.parameter.expression = 'scale_length'
+    except Exception as e:
+        app.log(f'Warning: Could not add scale length dimension to centerline: {str(e)}')
+
+    # Bridge spacing line
+    bridge_spacing_line = lines.addByTwoPoints(
+        adsk.core.Point3D.create(-scale_length, -string_spacing_at_bridge / 2, 0),
+        adsk.core.Point3D.create(-scale_length, string_spacing_at_bridge / 2, 0)
+    )
+    bridge_spacing_line.isConstruction = True
+
+    try:
+        constraints.addPerpendicular(bridge_spacing_line, centerline)
+        bridge_spacing_midpoint = sketch.sketchPoints.add(
+            adsk.core.Point3D.create(-scale_length, 0, 0)
+        )
+        bridge_spacing_midpoint.isFixed = False
+        constraints.addMidPoint(bridge_spacing_midpoint, bridge_spacing_line)
+        constraints.addCoincident(bridge_spacing_midpoint, centerline.endSketchPoint)
+
+        bridge_spacing_dim = sketch.sketchDimensions.addDistanceDimension(
+            bridge_spacing_line.startSketchPoint,
+            bridge_spacing_line.endSketchPoint,
+            adsk.fusion.DimensionOrientations.AlignedDimensionOrientation,
+            adsk.core.Point3D.create(-scale_length - 0.5, 0, 0)
+        )
+        bridge_spacing_dim.parameter.expression = 'bridge_spacing'
+    except Exception as e:
+        app.log(f'Warning: Could not constrain bridge spacing line: {str(e)}')
+
+    # String construction lines
+    top_string_line = lines.addByTwoPoints(
+        adsk.core.Point3D.create(0, nut_string_spacing / 2, 0),
+        adsk.core.Point3D.create(-scale_length, string_spacing_at_bridge / 2, 0)
+    )
+    top_string_line.isConstruction = True
+
+    bottom_string_line = lines.addByTwoPoints(
+        adsk.core.Point3D.create(0, -nut_string_spacing / 2, 0),
+        adsk.core.Point3D.create(-scale_length, -string_spacing_at_bridge / 2, 0)
+    )
+    bottom_string_line.isConstruction = True
+
+    try:
+        constraints.addCoincident(top_string_line.endSketchPoint, bridge_spacing_line.endSketchPoint)
+        constraints.addCoincident(bottom_string_line.endSketchPoint, bridge_spacing_line.startSketchPoint)
+    except Exception as e:
+        app.log(f'Warning: Could not constrain string lines: {str(e)}')
+
+    # Fretboard edges
+    top_edge = lines.addByTwoPoints(
+        adsk.core.Point3D.create(0, fretboard_half_width_at_nut, 0),
+        adsk.core.Point3D.create(-fretboard_end_distance, fretboard_half_width_at_end, 0)
+    )
+
+    bottom_edge = lines.addByTwoPoints(
+        adsk.core.Point3D.create(0, -fretboard_half_width_at_nut, 0),
+        adsk.core.Point3D.create(-fretboard_end_distance, -fretboard_half_width_at_end, 0)
+    )
+
+    # Nut line
+    nut_line = lines.addByTwoPoints(
+        adsk.core.Point3D.create(0, -nut_width / 2, 0),
+        adsk.core.Point3D.create(0, nut_width / 2, 0)
+    )
+
+    # Fretboard end line
+    fretboard_end_line = lines.addByTwoPoints(
+        adsk.core.Point3D.create(-fretboard_end_distance, -width_at_fretboard_end_parallel / 2, 0),
+        adsk.core.Point3D.create(-fretboard_end_distance, width_at_fretboard_end_parallel / 2, 0)
+    )
+
+    # Add constraints for edges
+    constraints.addCoincident(top_edge.startSketchPoint, nut_line.endSketchPoint)
+    constraints.addCoincident(bottom_edge.startSketchPoint, nut_line.startSketchPoint)
+    constraints.addCoincident(top_edge.endSketchPoint, fretboard_end_line.endSketchPoint)
+    constraints.addCoincident(bottom_edge.endSketchPoint, fretboard_end_line.startSketchPoint)
+
+    try:
+        constraints.addParallel(top_edge, top_string_line)
+        constraints.addParallel(bottom_edge, bottom_string_line)
+    except Exception as e:
+        app.log(f'Warning: Could not add parallel constraints between edges and strings: {str(e)}')
+
+    try:
+        constraints.addSymmetry(top_edge, bottom_edge, centerline)
+    except Exception as e:
+        app.log(f'Warning: Could not add symmetry constraint to edges: {str(e)}')
+
+    # Constrain nut line
+    try:
+        constraints.addPerpendicular(nut_line, centerline)
+        constraints.addMidPoint(sketch.originPoint, nut_line)
+
+        nut_width_dim = sketch.sketchDimensions.addDistanceDimension(
+            nut_line.startSketchPoint,
+            nut_line.endSketchPoint,
+            adsk.fusion.DimensionOrientations.AlignedDimensionOrientation,
+            adsk.core.Point3D.create(0.5, 0, 0)
+        )
+        nut_width_dim.parameter.expression = 'nut_width'
+    except Exception as e:
+        app.log(f'Warning: Could not constrain nut line: {str(e)}')
+
+    # Constrain fretboard end line
+    try:
+        constraints.addPerpendicular(fretboard_end_line, centerline)
+
+        fretboard_end_midpoint = sketch.sketchPoints.add(
+            adsk.core.Point3D.create(-fretboard_end_distance, 0, 0)
+        )
+        fretboard_end_midpoint.isFixed = False
+
+        constraints.addMidPoint(fretboard_end_midpoint, fretboard_end_line)
+
+        fretboard_end_width_param = add_or_update_parameter(params, 'fretboard_end_width', width_at_fretboard_end_parallel, UNIT_IMPERIAL, 'Width at fretboard end')
+
+        fretboard_end_width_dim = sketch.sketchDimensions.addDistanceDimension(
+            fretboard_end_line.startSketchPoint,
+            fretboard_end_line.endSketchPoint,
+            adsk.fusion.DimensionOrientations.AlignedDimensionOrientation,
+            adsk.core.Point3D.create(-fretboard_end_distance - 0.5, 0, 0)
+        )
+        fretboard_end_width_dim.parameter.expression = 'fretboard_end_width'
+    except Exception as e:
+        app.log(f'Warning: Could not constrain fretboard end line: {str(e)}')
+
+    # Create fret lines
+    last_fret_midpoint = None
+    for i, fret_pos in enumerate(fret_positions, start=1):
+        width_at_fret = nut_string_spacing + (string_spacing_at_bridge - nut_string_spacing) * (fret_pos / scale_length)
+
+        fret_param = params.itemByName(f'fret_{i}_position')
+
+        fret_line = lines.addByTwoPoints(
+            adsk.core.Point3D.create(-fret_pos, -width_at_fret / 2, 0),
+            adsk.core.Point3D.create(-fret_pos, width_at_fret / 2, 0)
+        )
+        fret_line.isConstruction = True
+
+        try:
+            constraints.addPerpendicular(fret_line, centerline)
+            constraints.addCoincident(fret_line.startSketchPoint, bottom_edge)
+            constraints.addCoincident(fret_line.endSketchPoint, top_edge)
+        except Exception as e:
+            app.log(f'Warning: Could not add geometric constraints for fret {i}: {str(e)}')
+
+        if fret_param:
+            try:
+                midpoint = sketch.sketchPoints.add(
+                    adsk.core.Point3D.create(-fret_pos, 0, 0)
+                )
+                midpoint.isFixed = False
+
+                constraints.addMidPoint(midpoint, fret_line)
+
+                dim = sketch.sketchDimensions.addDistanceDimension(
+                    sketch.originPoint,
+                    midpoint,
+                    adsk.fusion.DimensionOrientations.AlignedDimensionOrientation,
+                    adsk.core.Point3D.create(-fret_pos, width_at_fret / 2 + 0.5, 0)
+                )
+                dim.parameter.expression = f'fret_{i}_position'
+
+                if i == len(fret_positions):
+                    last_fret_midpoint = midpoint
+            except Exception as e:
+                app.log(f'Warning: Could not create parametric dimension for fret {i}: {str(e)}')
+
+    # Add overhang dimension
+    if last_fret_midpoint and fretboard_end_midpoint:
+        try:
+            overhang_param = add_or_update_parameter(params, 'fretboard_overhang', fretboard_overhang, UNIT_IMPERIAL, 'Fretboard overhang beyond last fret')
+
+            overhang_dim = sketch.sketchDimensions.addDistanceDimension(
+                last_fret_midpoint,
+                fretboard_end_midpoint,
+                adsk.fusion.DimensionOrientations.AlignedDimensionOrientation,
+                adsk.core.Point3D.create(-fretboard_end_distance + fretboard_overhang / 2, -0.5, 0)
+            )
+            overhang_dim.parameter.expression = 'fretboard_overhang'
+        except Exception as e:
+            app.log(f'Warning: Could not create overhang dimension: {str(e)}')
+
+    return nut_line, fretboard_end_line, width_at_fretboard_end_parallel
+
+
+# ============================================================================
+# Arc Creation Functions
+# ============================================================================
+
+def create_radius_arc_with_constraints(sketch, line_to_project, chord_width: float,
+                                      radius: float, x_position: float,
+                                      radius_param_name: str):
+    """Create a 3-point radius arc with constraints in a YZ plane sketch.
+
+    Args:
+        sketch: The sketch to create the arc in
+        line_to_project: The line to project into the sketch
+        chord_width: Width of the chord (nut width or fretboard end width)
+        radius: Radius of the arc
+        x_position: Global X position of the arc (0 for nut, -distance for end)
+        radius_param_name: Name of the radius parameter to link dimension to
+
+    Returns:
+        The created arc, or None on error
+    """
+    try:
+        # Project the line into the sketch
+        entities_to_project = adsk.core.ObjectCollection.create()
+        entities_to_project.add(line_to_project)
+        projected_entities = sketch.project(entities_to_project)
+
+        # Create the arc
+        arcs = sketch.sketchCurves.sketchArcs
+
+        # Calculate the depth offset for the arc control point
+        depth_offset = calculate_arc_sagitta(chord_width, radius)
+
+        # Convert global 3D coordinates to sketch space
+        # Start point (bottom of line)
+        start_point_3d = adsk.core.Point3D.create(x_position, -chord_width / 2, 0)
+        start_point = sketch.modelToSketchSpace(start_point_3d)
+
+        # End point (top of line)
+        end_point_3d = adsk.core.Point3D.create(x_position, chord_width / 2, 0)
+        end_point = sketch.modelToSketchSpace(end_point_3d)
+
+        # Control point (center, offset in Z)
+        # Use positive depth_offset to get negative sketch X (bowing in correct direction)
+        control_point_3d = adsk.core.Point3D.create(x_position, 0, depth_offset)
+        control_point = sketch.modelToSketchSpace(control_point_3d)
+
+        # Create the 3-point arc
+        radius_arc = arcs.addByThreePoints(start_point, control_point, end_point)
+
+        # Add radius dimension constraint
+        try:
+            dim_position = adsk.core.Point3D.create(x_position, 0, depth_offset / 2)
+            dim_position_sketch = sketch.modelToSketchSpace(dim_position)
+
+            radius_dim = sketch.sketchDimensions.addRadialDimension(
+                radius_arc,
+                dim_position_sketch
+            )
+            radius_dim.parameter.expression = radius_param_name
+        except Exception as e:
+            app.log(f'Warning: Could not add radius dimension to arc: {str(e)}')
+
+        # Add coincident constraints
+        constraints = sketch.geometricConstraints
+        if projected_entities and projected_entities.count > 0:
+            projected_line = projected_entities.item(0)
+
+            try:
+                # Constrain arc endpoints to projected line endpoints
+                # Order matters for correct arc direction
+                constraints.addCoincident(radius_arc.startSketchPoint, projected_line.endSketchPoint)
+                constraints.addCoincident(radius_arc.endSketchPoint, projected_line.startSketchPoint)
+            except Exception as e:
+                app.log(f'Warning: Could not add coincident constraints to arc: {str(e)}')
+
+        return radius_arc
+
+    except Exception as e:
+        app.log(f'Warning: Could not create radius arc: {str(e)}')
+        return None
+
+
+# ============================================================================
 # Main Fretboard Creation Function
 # ============================================================================
 
@@ -217,309 +540,23 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
                           fretboard_radius_nut, fretboard_radius_end, number_of_frets,
                           binding_width, string_nut_inset, fretboard_overhang, fret_positions)
 
-    # Store nut_line reference for later projection (will be created below)
-    nut_line_ref = None
+    # Calculate string spacing and distances
     params = design.userParameters
-
-    # Actual string positions at the nut (strings are inset from nut edges)
     nut_string_spacing = nut_width - (2 * string_nut_inset)
-
     last_fret_distance = fret_positions[-1] if fret_positions else scale_length
     fretboard_end_distance = last_fret_distance + fretboard_overhang
 
-    # Calculate width at fret positions based on actual string positions
-    # Strings run from ±nut_string_spacing/2 at nut to ±string_spacing_at_bridge/2 at bridge
-    width_at_last_fret = nut_string_spacing + (string_spacing_at_bridge - nut_string_spacing) * (last_fret_distance / scale_length)
-
-    lines = sketch.sketchCurves.sketchLines
-
-    centerline = lines.addByTwoPoints(
-        adsk.core.Point3D.create(0, 0, 0),
-        adsk.core.Point3D.create(-scale_length, 0, 0)
-    )
-    centerline.isConstruction = True
-
-    constraints = sketch.geometricConstraints
-    constraints.addHorizontal(centerline)
-    constraints.addCoincident(centerline.startSketchPoint, sketch.originPoint)
-
-    # Add distance constraint to centerline using scale_length parameter
-    try:
-        centerline_dim = sketch.sketchDimensions.addDistanceDimension(
-            centerline.startSketchPoint,
-            centerline.endSketchPoint,
-            adsk.fusion.DimensionOrientations.AlignedDimensionOrientation,
-            adsk.core.Point3D.create(-scale_length / 2, -0.5, 0)
-        )
-        centerline_dim.parameter.expression = 'scale_length'
-    except Exception as e:
-        app.log(f'Warning: Could not add scale length dimension to centerline: {str(e)}')
-
-    # Add perpendicular construction line at end of centerline with bridge spacing width
-    bridge_spacing_line = lines.addByTwoPoints(
-        adsk.core.Point3D.create(-scale_length, -string_spacing_at_bridge / 2, 0),
-        adsk.core.Point3D.create(-scale_length, string_spacing_at_bridge / 2, 0)
-    )
-    bridge_spacing_line.isConstruction = True
-
-    try:
-        # Constrain bridge spacing line perpendicular to centerline
-        constraints.addPerpendicular(bridge_spacing_line, centerline)
-
-        # Create a midpoint at the end of centerline and constrain bridge spacing line to it
-        bridge_spacing_midpoint = sketch.sketchPoints.add(
-            adsk.core.Point3D.create(-scale_length, 0, 0)
-        )
-        bridge_spacing_midpoint.isFixed = False
-        constraints.addMidPoint(bridge_spacing_midpoint, bridge_spacing_line)
-        constraints.addCoincident(bridge_spacing_midpoint, centerline.endSketchPoint)
-
-        # Add dimension for bridge spacing line
-        bridge_spacing_dim = sketch.sketchDimensions.addDistanceDimension(
-            bridge_spacing_line.startSketchPoint,
-            bridge_spacing_line.endSketchPoint,
-            adsk.fusion.DimensionOrientations.AlignedDimensionOrientation,
-            adsk.core.Point3D.create(-scale_length - 0.5, 0, 0)
-        )
-        bridge_spacing_dim.parameter.expression = 'bridge_spacing'
-    except Exception as e:
-        app.log(f'Warning: Could not constrain bridge spacing line: {str(e)}')
-
-    # Draw construction lines representing the outer strings
-    # These show the actual string positions from nut to bridge
-    top_string_line = lines.addByTwoPoints(
-        adsk.core.Point3D.create(0, nut_string_spacing / 2, 0),
-        adsk.core.Point3D.create(-scale_length, string_spacing_at_bridge / 2, 0)
-    )
-    top_string_line.isConstruction = True
-
-    bottom_string_line = lines.addByTwoPoints(
-        adsk.core.Point3D.create(0, -nut_string_spacing / 2, 0),
-        adsk.core.Point3D.create(-scale_length, -string_spacing_at_bridge / 2, 0)
-    )
-    bottom_string_line.isConstruction = True
-
-    try:
-        # Constrain string lines to the nut and bridge spacing line endpoints
-        constraints.addCoincident(top_string_line.endSketchPoint, bridge_spacing_line.endSketchPoint)
-        constraints.addCoincident(bottom_string_line.endSketchPoint, bridge_spacing_line.startSketchPoint)
-
-        # Make the string lines start at the nut position (will be connected to edges later)
-        # These will be reference lines to ensure edges are colinear with strings
-    except Exception as e:
-        app.log(f'Warning: Could not constrain string lines: {str(e)}')
-
-    # Calculate the string spacing at the fretboard end (extrapolating the string angle)
-    string_half_width_at_end = (nut_string_spacing / 2) + ((string_spacing_at_bridge / 2 - nut_string_spacing / 2) / scale_length) * fretboard_end_distance
-
-    # Fretboard edges are at the nut width (which is the total width including string inset)
-    # The binding width is stored for future use but doesn't affect edge position
-    fretboard_half_width_at_nut = nut_width / 2
-    # Calculate fretboard end width by extrapolating from nut width to match the edge angle
-    # The edges need to align with nut edges and be parallel to strings
-    fretboard_half_width_at_end = fretboard_half_width_at_nut + ((string_spacing_at_bridge / 2 - nut_string_spacing / 2) / scale_length) * fretboard_end_distance
-    width_at_fretboard_end_parallel = 2 * fretboard_half_width_at_end
-
-    # Edges run from nut edges, parallel to strings
-    top_edge = lines.addByTwoPoints(
-        adsk.core.Point3D.create(0, fretboard_half_width_at_nut, 0),
-        adsk.core.Point3D.create(-fretboard_end_distance, fretboard_half_width_at_end, 0)
+    # Create the fretboard layout sketch with all construction lines and frets
+    nut_line_ref, fretboard_end_line, width_at_fretboard_end_parallel = create_fretboard_layout_sketch(
+        sketch, params, nut_width, string_spacing_at_bridge,
+        scale_length, nut_string_spacing, fretboard_end_distance,
+        fret_positions, fretboard_overhang
     )
 
-    bottom_edge = lines.addByTwoPoints(
-        adsk.core.Point3D.create(0, -fretboard_half_width_at_nut, 0),
-        adsk.core.Point3D.create(-fretboard_end_distance, -fretboard_half_width_at_end, 0)
-    )
-
-    nut_line = lines.addByTwoPoints(
-        adsk.core.Point3D.create(0, -nut_width / 2, 0),
-        adsk.core.Point3D.create(0, nut_width / 2, 0)
-    )
-    nut_line_ref = nut_line
-
-    fretboard_end_line = lines.addByTwoPoints(
-        adsk.core.Point3D.create(-fretboard_end_distance, -width_at_fretboard_end_parallel / 2, 0),
-        adsk.core.Point3D.create(-fretboard_end_distance, width_at_fretboard_end_parallel / 2, 0)
-    )
-
-    constraints.addCoincident(top_edge.startSketchPoint, nut_line.endSketchPoint)
-    constraints.addCoincident(bottom_edge.startSketchPoint, nut_line.startSketchPoint)
-
-    constraints.addCoincident(top_edge.endSketchPoint, fretboard_end_line.endSketchPoint)
-    constraints.addCoincident(bottom_edge.endSketchPoint, fretboard_end_line.startSketchPoint)
-
-    try:
-        # Make edges parallel to string lines (not colinear - edges are 1/8" wider on each side)
-        constraints.addParallel(top_edge, top_string_line)
-        constraints.addParallel(bottom_edge, bottom_string_line)
-    except Exception as e:
-        app.log(f'Warning: Could not add parallel constraints between edges and strings: {str(e)}')
-
-    try:
-        constraints.addSymmetry(top_edge, bottom_edge, centerline)
-    except Exception as e:
-        app.log(f'Warning: Could not add symmetry constraint to edges: {str(e)}')
-
-    try:
-        constraints.addPerpendicular(nut_line, centerline)
-        constraints.addMidPoint(sketch.originPoint, nut_line)
-
-        nut_width_dim = sketch.sketchDimensions.addDistanceDimension(
-            nut_line.startSketchPoint,
-            nut_line.endSketchPoint,
-            adsk.fusion.DimensionOrientations.AlignedDimensionOrientation,
-            adsk.core.Point3D.create(0.5, 0, 0)
-        )
-        nut_width_dim.parameter.expression = 'nut_width'
-    except Exception as e:
-        app.log(f'Warning: Could not constrain nut line: {str(e)}')
-
-    try:
-        constraints.addPerpendicular(fretboard_end_line, centerline)
-
-        fretboard_end_midpoint = sketch.sketchPoints.add(
-            adsk.core.Point3D.create(-fretboard_end_distance, 0, 0)
-        )
-        fretboard_end_midpoint.isFixed = False
-
-        constraints.addMidPoint(fretboard_end_midpoint, fretboard_end_line)
-
-        fretboard_end_width_param = add_or_update_parameter(params, 'fretboard_end_width', width_at_fretboard_end_parallel, UNIT_IMPERIAL, 'Width at fretboard end')
-
-        fretboard_end_width_dim = sketch.sketchDimensions.addDistanceDimension(
-            fretboard_end_line.startSketchPoint,
-            fretboard_end_line.endSketchPoint,
-            adsk.fusion.DimensionOrientations.AlignedDimensionOrientation,
-            adsk.core.Point3D.create(-fretboard_end_distance - 0.5, 0, 0)
-        )
-        fretboard_end_width_dim.parameter.expression = 'fretboard_end_width'
-    except Exception as e:
-        app.log(f'Warning: Could not constrain fretboard end line: {str(e)}')
-
-    last_fret_midpoint = None  # Track the last fret's midpoint for overhang dimension
-    for i, fret_pos in enumerate(fret_positions, start=1):
-        # Calculate width at fret based on string positions (not nut width)
-        width_at_fret = nut_string_spacing + (string_spacing_at_bridge - nut_string_spacing) * (fret_pos / scale_length)
-
-        fret_param = params.itemByName(f'fret_{i}_position')
-
-        fret_line = lines.addByTwoPoints(
-            adsk.core.Point3D.create(-fret_pos, -width_at_fret / 2, 0),
-            adsk.core.Point3D.create(-fret_pos, width_at_fret / 2, 0)
-        )
-        fret_line.isConstruction = True
-
-        try:
-            constraints.addPerpendicular(fret_line, centerline)
-
-            constraints.addCoincident(fret_line.startSketchPoint, bottom_edge)
-            constraints.addCoincident(fret_line.endSketchPoint, top_edge)
-        except Exception as e:
-            app.log(f'Warning: Could not add geometric constraints for fret {i}: {str(e)}')
-
-        if fret_param:
-            try:
-                midpoint = sketch.sketchPoints.add(
-                    adsk.core.Point3D.create(-fret_pos, 0, 0)
-                )
-                midpoint.isFixed = False
-
-                constraints.addMidPoint(midpoint, fret_line)
-
-                origin = sketch.originPoint
-
-                dim = sketch.sketchDimensions.addDistanceDimension(
-                    origin,
-                    midpoint,
-                    adsk.fusion.DimensionOrientations.AlignedDimensionOrientation,
-                    adsk.core.Point3D.create(-fret_pos, width_at_fret / 2 + 0.5, 0)
-                )
-                dim.parameter.expression = f'fret_{i}_position'
-
-                if i == len(fret_positions):
-                    last_fret_midpoint = midpoint
-            except Exception as e:
-                app.log(f'Warning: Could not create parametric dimension for fret {i}: {str(e)}')
-
-    if last_fret_midpoint and fretboard_end_midpoint:
-        try:
-            overhang_param = add_or_update_parameter(params, 'fretboard_overhang', fretboard_overhang, UNIT_IMPERIAL, 'Fretboard overhang beyond last fret')
-
-            overhang_dim = sketch.sketchDimensions.addDistanceDimension(
-                last_fret_midpoint,
-                fretboard_end_midpoint,
-                adsk.fusion.DimensionOrientations.AlignedDimensionOrientation,
-                adsk.core.Point3D.create(-fretboard_end_distance + fretboard_overhang / 2, -0.5, 0)
-            )
-            overhang_dim.parameter.expression = 'fretboard_overhang'
-        except Exception as e:
-            app.log(f'Warning: Could not create overhang dimension: {str(e)}')
-
-    # Project the nut line into the YZ plane sketch
+    # Create the nut radius arc
     if nut_line_ref:
-        try:
-            # Create a collection to hold the entities to project
-            entities_to_project = adsk.core.ObjectCollection.create()
-            entities_to_project.add(nut_line_ref)
-
-            # Project the nut line into the YZ sketch
-            projected_entities = sketch_yz.project(entities_to_project)
-
-            # Create a 3-point arc in the YZ sketch
-            # The arc will use the nut width endpoints and a control point based on fretboard radius
-            arcs = sketch_yz.sketchCurves.sketchArcs
-
-            # Calculate the depth offset for the arc control point using circular geometry
-            depth_offset = calculate_arc_sagitta(nut_width, fretboard_radius_nut)
-
-            # Convert global 3D coordinates to sketch space (YZ plane coordinates)
-            # For YZ plane: global (X, Y, Z) maps to sketch local coordinates
-            # Start point: global (0, -nut_width/2, 0)
-            start_point_3d = adsk.core.Point3D.create(0, -nut_width / 2, 0)
-            start_point = sketch_yz.modelToSketchSpace(start_point_3d)
-
-            # End point: global (0, nut_width/2, 0)
-            end_point_3d = adsk.core.Point3D.create(0, nut_width / 2, 0)
-            end_point = sketch_yz.modelToSketchSpace(end_point_3d)
-
-            # Control point: We want global (0, 0, -depth_offset) but modelToSketchSpace flips the sign
-            # Global Z=-depth_offset maps to sketch X=+depth_offset, so use positive to get negative sketch X
-            control_point_3d = adsk.core.Point3D.create(0, 0, depth_offset)
-            control_point = sketch_yz.modelToSketchSpace(control_point_3d)
-
-            # Create the 3-point arc using sketch space coordinates
-            radius_arc = arcs.addByThreePoints(start_point, control_point, end_point)
-
-            # Add radius dimension constraint tied to fretboard_radius parameter
-            try:
-                # Position the dimension at a visible location
-                dim_position = adsk.core.Point3D.create(0, 0, depth_offset / 2)
-                dim_position_sketch = sketch_yz.modelToSketchSpace(dim_position)
-
-                radius_dim = sketch_yz.sketchDimensions.addRadialDimension(
-                    radius_arc,
-                    dim_position_sketch
-                )
-                radius_dim.parameter.expression = 'fretboard_radius_nut'
-            except Exception as e:
-                app.log(f'Warning: Could not add radius dimension to arc: {str(e)}')
-
-            # Add coincident constraints between arc endpoints and projected line endpoints
-            yz_constraints = sketch_yz.geometricConstraints
-            if projected_entities and projected_entities.count > 0:
-                projected_line = projected_entities.item(0)
-
-                try:
-                    # First coincident: arc start to line end
-                    yz_constraints.addCoincident(radius_arc.startSketchPoint, projected_line.endSketchPoint)
-
-                    # Second coincident: arc end to line start
-                    yz_constraints.addCoincident(radius_arc.endSketchPoint, projected_line.startSketchPoint)
-                except Exception as e:
-                    app.log(f'Warning: Could not add coincident constraints to arc: {str(e)}')
-
-        except Exception as e:
-            app.log(f'Warning: Could not project nut line or create arc in YZ sketch: {str(e)}')
+        create_radius_arc_with_constraints(sketch_yz, nut_line_ref, nut_width,
+                                          fretboard_radius_nut, 0.0, 'fretboard_radius_nut')
 
     # Create a third sketch for the fretboard end radius arc
     try:
@@ -536,61 +573,11 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         fretboard_end_sketch = sketches.add(fretboard_end_plane)
         fretboard_end_sketch.name = "Fretboard End Radius Arc"
 
-        # Project the fretboard_end_line into this sketch
+        # Create the fretboard end radius arc
         if fretboard_end_line:
-            entities_to_project_end = adsk.core.ObjectCollection.create()
-            entities_to_project_end.add(fretboard_end_line)
-
-            projected_end_entities = fretboard_end_sketch.project(entities_to_project_end)
-
-            # Create a 3-point arc in the fretboard end sketch
-            end_arcs = fretboard_end_sketch.sketchCurves.sketchArcs
-
-            # Calculate the depth offset for the arc control point
-            depth_offset_end = calculate_arc_sagitta(width_at_fretboard_end_parallel, fretboard_radius_end)
-
-            # Convert global 3D coordinates to sketch space
-            # Start point: global (-fretboard_end_distance, -width_at_fretboard_end_parallel/2, 0)
-            start_point_end_3d = adsk.core.Point3D.create(-fretboard_end_distance, -width_at_fretboard_end_parallel / 2, 0)
-            start_point_end = fretboard_end_sketch.modelToSketchSpace(start_point_end_3d)
-
-            # End point: global (-fretboard_end_distance, width_at_fretboard_end_parallel/2, 0)
-            end_point_end_3d = adsk.core.Point3D.create(-fretboard_end_distance, width_at_fretboard_end_parallel / 2, 0)
-            end_point_end = fretboard_end_sketch.modelToSketchSpace(end_point_end_3d)
-
-            # Control point: global (-fretboard_end_distance, 0, +depth_offset_end)
-            control_point_end_3d = adsk.core.Point3D.create(-fretboard_end_distance, 0, depth_offset_end)
-            control_point_end = fretboard_end_sketch.modelToSketchSpace(control_point_end_3d)
-
-            # Create the 3-point arc
-            end_radius_arc = end_arcs.addByThreePoints(start_point_end, control_point_end, end_point_end)
-
-            # Add radius dimension constraint
-            try:
-                dim_position_end = adsk.core.Point3D.create(-fretboard_end_distance, 0, depth_offset_end / 2)
-                dim_position_end_sketch = fretboard_end_sketch.modelToSketchSpace(dim_position_end)
-
-                end_radius_dim = fretboard_end_sketch.sketchDimensions.addRadialDimension(
-                    end_radius_arc,
-                    dim_position_end_sketch
-                )
-                end_radius_dim.parameter.expression = 'fretboard_radius_end'
-            except Exception as e:
-                app.log(f'Warning: Could not add radius dimension to fretboard end arc: {str(e)}')
-
-            # Add coincident constraints
-            end_constraints = fretboard_end_sketch.geometricConstraints
-            if projected_end_entities and projected_end_entities.count > 0:
-                projected_end_line = projected_end_entities.item(0)
-
-                try:
-                    # First coincident: arc start to line end
-                    end_constraints.addCoincident(end_radius_arc.startSketchPoint, projected_end_line.endSketchPoint)
-
-                    # Second coincident: arc end to line start
-                    end_constraints.addCoincident(end_radius_arc.endSketchPoint, projected_end_line.startSketchPoint)
-                except Exception as e:
-                    app.log(f'Warning: Could not add coincident constraints to fretboard end arc: {str(e)}')
+            create_radius_arc_with_constraints(fretboard_end_sketch, fretboard_end_line,
+                                              width_at_fretboard_end_parallel, fretboard_radius_end,
+                                              -fretboard_end_distance, 'fretboard_radius_end')
 
     except Exception as e:
         app.log(f'Warning: Could not create fretboard end radius arc: {str(e)}')
