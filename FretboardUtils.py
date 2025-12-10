@@ -22,6 +22,157 @@ app = adsk.core.Application.get()
 ui  = app.userInterface
 
 
+# ============================================================================
+# Utility Functions
+# ============================================================================
+
+def calculate_arc_sagitta(chord_width: float, radius: float) -> float:
+    """Calculate the sagitta (height) of a circular arc.
+
+    For a circular arc with a given chord width and radius, this calculates
+    the perpendicular distance from the chord midpoint to the arc.
+
+    Args:
+        chord_width: The width of the chord
+        radius: The radius of the circle
+
+    Returns:
+        The sagitta (depth offset) of the arc
+    """
+    half_chord = chord_width / 2
+    return radius - math.sqrt(radius**2 - half_chord**2)
+
+
+# ============================================================================
+# Component Management
+# ============================================================================
+
+def get_or_create_component(rootComp, component_name: str, overwrite_existing: bool):
+    """Find existing component or create new one.
+
+    Args:
+        rootComp: The root component to search/create in
+        component_name: Base name for the component
+        overwrite_existing: If True, reuse existing component; if False, create new with timestamp
+
+    Returns:
+        Tuple of (target_occurrence, final_component_name)
+    """
+    final_component_name = component_name
+    target_occurrence = None
+
+    if overwrite_existing:
+        # Look for existing component with the same name
+        for occ in rootComp.occurrences:
+            if occ.component.name == component_name:
+                target_occurrence = occ
+                # Clear existing sketches and bodies in the component
+                comp = occ.component
+                # Remove all sketches
+                while comp.sketches.count > 0:
+                    comp.sketches.item(0).deleteMe()
+                # Remove all bodies
+                while comp.bRepBodies.count > 0:
+                    comp.bRepBodies.item(0).deleteMe()
+                break
+    else:
+        # Append unix timestamp to create unique name
+        timestamp = int(time.time())
+        final_component_name = f"{component_name}_{timestamp}"
+
+    if target_occurrence is None:
+        # Create a new component
+        transform = adsk.core.Matrix3D.create()
+        target_occurrence = rootComp.occurrences.addNewComponent(transform)
+        target_occurrence.component.name = final_component_name
+
+    return target_occurrence, final_component_name
+
+
+def add_or_update_parameter(params, name: str, value_cm: float, unit: str, comment: str):
+    """Add or update a user parameter.
+
+    Args:
+        params: The design's userParameters collection
+        name: Parameter name
+        value_cm: Value in cm (internal units)
+        unit: Unit type (UNIT_IMPERIAL, UNIT_METRIC, or UNIT_NONE)
+        comment: Parameter description
+
+    Returns:
+        The created/updated parameter, or None on error
+    """
+    try:
+        existing_param = params.itemByName(name)
+        if existing_param:
+            # Update the expression - need to include unit to ensure proper interpretation
+            # The value comes in as cm, but we need to express it in the parameter's unit
+            if unit == UNIT_IMPERIAL:
+                # Convert cm to inches for the expression
+                value_in_inches = value_cm / CM_PER_INCH
+                existing_param.expression = f'{value_in_inches} in'
+            elif unit == UNIT_NONE:
+                # No unit, just use the value
+                existing_param.expression = str(value_cm)
+            else:
+                # Metric - value is already in cm
+                existing_param.expression = f'{value_cm} cm'
+            return existing_param
+        else:
+            # Create new parameter - value is already in cm (internal units)
+            valueInput = adsk.core.ValueInput.createByReal(value_cm)
+            new_param = params.add(name, valueInput, unit if unit else '', comment)
+            return new_param
+    except Exception as e:
+        app.log(f'Error adding/updating parameter {name}: {str(e)}')
+        return None
+
+
+def create_user_parameters(design, nut_width: float, string_spacing_at_bridge: float,
+                          scale_length: float, fretboard_radius_nut: float,
+                          fretboard_radius_end: float, number_of_frets: int,
+                          binding_width: float, string_nut_inset: float,
+                          fretboard_overhang: float, fret_positions: list):
+    """Create or update all user parameters for the fretboard.
+
+    Args:
+        design: The active design
+        nut_width: Width at the nut in cm
+        string_spacing_at_bridge: Width at the bridge in cm
+        scale_length: Scale length in cm
+        fretboard_radius_nut: Radius at nut in cm
+        fretboard_radius_end: Radius at end in cm
+        number_of_frets: Number of frets
+        binding_width: Binding width in cm
+        string_nut_inset: String nut inset in cm
+        fretboard_overhang: Overhang distance in cm
+        fret_positions: List of fret positions
+    """
+    params = design.userParameters
+
+    try:
+        add_or_update_parameter(params, 'nut_width', nut_width, UNIT_IMPERIAL, 'Nut width')
+        add_or_update_parameter(params, 'bridge_spacing', string_spacing_at_bridge, UNIT_IMPERIAL, 'Bridge spacing')
+        add_or_update_parameter(params, 'scale_length', scale_length, UNIT_IMPERIAL, 'Scale length')
+        add_or_update_parameter(params, 'fretboard_radius_nut', fretboard_radius_nut, UNIT_IMPERIAL, 'Fretboard radius at nut')
+        add_or_update_parameter(params, 'fretboard_radius_end', fretboard_radius_end, UNIT_IMPERIAL, 'Fretboard radius at end')
+        add_or_update_parameter(params, 'number_of_frets', number_of_frets, UNIT_NONE, 'Number of frets')
+        add_or_update_parameter(params, 'binding_width', binding_width, UNIT_IMPERIAL, 'Binding width')
+        add_or_update_parameter(params, 'string_nut_inset', string_nut_inset, UNIT_IMPERIAL, 'String nut inset')
+
+        for i, fret_pos in enumerate(fret_positions, start=1):
+            param_name = f'fret_{i}_position'
+            add_or_update_parameter(params, param_name, fret_pos, UNIT_IMPERIAL, f'Fret {i} distance from nut')
+
+        add_or_update_parameter(params, 'fretboard_overhang', fretboard_overhang, UNIT_IMPERIAL, 'Fretboard overhang beyond last fret')
+    except Exception as e:
+        app.log(f'Error creating parameters: {str(e)}\n{traceback.format_exc()}')
+
+
+# ============================================================================
+# Main Fretboard Creation Function
+# ============================================================================
+
 def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
                     number_of_frets: int, scale_length: float,
                     fretboard_radius_nut: float, fretboard_radius_end: float, fretboard_overhang: float,
@@ -45,37 +196,8 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     design = adsk.fusion.Design.cast(app.activeProduct)
     rootComp = design.rootComponent
 
-    # Determine final component name
-    final_component_name = component_name
-    if not overwrite_existing:
-        # Append unix timestamp to create unique name
-        timestamp = int(time.time())
-        final_component_name = f"{component_name}_{timestamp}"
-
-    # Find or create the component
-    target_occurrence = None
-    if overwrite_existing:
-        # Look for existing component with the same name
-        for occ in rootComp.occurrences:
-            if occ.component.name == component_name:
-                target_occurrence = occ
-                # Clear existing sketches and bodies in the component
-                comp = occ.component
-                # Remove all sketches
-                while comp.sketches.count > 0:
-                    comp.sketches.item(0).deleteMe()
-                # Remove all bodies
-                while comp.bRepBodies.count > 0:
-                    comp.bRepBodies.item(0).deleteMe()
-                break
-
-    if target_occurrence is None:
-        # Create a new component
-        transform = adsk.core.Matrix3D.create()
-        target_occurrence = rootComp.occurrences.addNewComponent(transform)
-        target_occurrence.component.name = final_component_name
-
-    # Use the component for creating the fretboard
+    # Get or create the component
+    target_occurrence, final_component_name = get_or_create_component(rootComp, component_name, overwrite_existing)
     targetComp = target_occurrence.component
 
     sketches = targetComp.sketches
@@ -90,52 +212,14 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
 
     fret_positions = calculate_fret_positions(scale_length, number_of_frets)
 
+    # Create user parameters
+    create_user_parameters(design, nut_width, string_spacing_at_bridge, scale_length,
+                          fretboard_radius_nut, fretboard_radius_end, number_of_frets,
+                          binding_width, string_nut_inset, fretboard_overhang, fret_positions)
+
     # Store nut_line reference for later projection (will be created below)
     nut_line_ref = None
-
     params = design.userParameters
-
-    def add_or_update_param(name, value_cm, unit, comment):
-        try:
-            existing_param = params.itemByName(name)
-            if existing_param:
-                # Update the expression - need to include unit to ensure proper interpretation
-                # The value comes in as cm, but we need to express it in the parameter's unit
-                if unit == UNIT_IMPERIAL:
-                    # Convert cm to inches for the expression
-                    value_in_inches = value_cm / CM_PER_INCH
-                    existing_param.expression = f'{value_in_inches} in'
-                elif unit == UNIT_NONE:
-                    # No unit, just use the value
-                    existing_param.expression = str(value_cm)
-                else:
-                    # Metric - value is already in cm
-                    existing_param.expression = f'{value_cm} cm'
-                return existing_param
-            else:
-                # Create new parameter - value is already in cm (internal units)
-                valueInput = adsk.core.ValueInput.createByReal(value_cm)
-                new_param = params.add(name, valueInput, unit if unit else '', comment)
-                return new_param
-        except Exception as e:
-            app.log(f'Error adding/updating parameter {name}: {str(e)}')
-            return None
-
-    try:
-        add_or_update_param('nut_width', nut_width, UNIT_IMPERIAL, 'Nut width')
-        add_or_update_param('bridge_spacing', string_spacing_at_bridge, UNIT_IMPERIAL, 'Bridge spacing')
-        add_or_update_param('scale_length', scale_length, UNIT_IMPERIAL, 'Scale length')
-        add_or_update_param('fretboard_radius_nut', fretboard_radius_nut, UNIT_IMPERIAL, 'Fretboard radius at nut')
-        add_or_update_param('fretboard_radius_end', fretboard_radius_end, UNIT_IMPERIAL, 'Fretboard radius at end')
-        add_or_update_param('number_of_frets', number_of_frets, UNIT_NONE, 'Number of frets')
-        add_or_update_param('binding_width', binding_width, UNIT_IMPERIAL, 'Binding width')
-        add_or_update_param('string_nut_inset', string_nut_inset, UNIT_IMPERIAL, 'String nut inset')
-
-        for i, fret_pos in enumerate(fret_positions, start=1):
-            param_name = f'fret_{i}_position'
-            add_or_update_param(param_name, fret_pos, UNIT_IMPERIAL, f'Fret {i} distance from nut')
-    except Exception as e:
-        app.log(f'Error creating parameters: {str(e)}\n{traceback.format_exc()}')
 
     # Actual string positions at the nut (strings are inset from nut edges)
     nut_string_spacing = nut_width - (2 * string_nut_inset)
@@ -300,7 +384,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
 
         constraints.addMidPoint(fretboard_end_midpoint, fretboard_end_line)
 
-        fretboard_end_width_param = add_or_update_param('fretboard_end_width', width_at_fretboard_end_parallel, UNIT_IMPERIAL, 'Width at fretboard end')
+        fretboard_end_width_param = add_or_update_parameter(params, 'fretboard_end_width', width_at_fretboard_end_parallel, UNIT_IMPERIAL, 'Width at fretboard end')
 
         fretboard_end_width_dim = sketch.sketchDimensions.addDistanceDimension(
             fretboard_end_line.startSketchPoint,
@@ -359,7 +443,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
 
     if last_fret_midpoint and fretboard_end_midpoint:
         try:
-            overhang_param = add_or_update_param('fretboard_overhang', fretboard_overhang, UNIT_IMPERIAL, 'Fretboard overhang beyond last fret')
+            overhang_param = add_or_update_parameter(params, 'fretboard_overhang', fretboard_overhang, UNIT_IMPERIAL, 'Fretboard overhang beyond last fret')
 
             overhang_dim = sketch.sketchDimensions.addDistanceDimension(
                 last_fret_midpoint,
@@ -386,11 +470,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             arcs = sketch_yz.sketchCurves.sketchArcs
 
             # Calculate the depth offset for the arc control point using circular geometry
-            # For a chord of length nut_width and radius fretboard_radius_nut:
-            # depth offset = radius - sqrt(radius² - (chord/2)²)
-            # This accounts for the sagitta (height) of the circular arc
-            half_chord = nut_width / 2
-            depth_offset = fretboard_radius_nut - math.sqrt(fretboard_radius_nut**2 - half_chord**2)
+            depth_offset = calculate_arc_sagitta(nut_width, fretboard_radius_nut)
 
             # Convert global 3D coordinates to sketch space (YZ plane coordinates)
             # For YZ plane: global (X, Y, Z) maps to sketch local coordinates
@@ -467,8 +547,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             end_arcs = fretboard_end_sketch.sketchCurves.sketchArcs
 
             # Calculate the depth offset for the arc control point
-            half_chord_end = width_at_fretboard_end_parallel / 2
-            depth_offset_end = fretboard_radius_end - math.sqrt(fretboard_radius_end**2 - half_chord_end**2)
+            depth_offset_end = calculate_arc_sagitta(width_at_fretboard_end_parallel, fretboard_radius_end)
 
             # Convert global 3D coordinates to sketch space
             # Start point: global (-fretboard_end_distance, -width_at_fretboard_end_parallel/2, 0)
