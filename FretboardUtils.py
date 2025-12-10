@@ -9,10 +9,9 @@ from .math_utils import calculate_fret_positions
 from .constants import (
     CM_PER_INCH,
     DEFAULT_NUT_WIDTH_IN, DEFAULT_BRIDGE_SPACING_IN, DEFAULT_SCALE_LENGTH_IN,
-    DEFAULT_FRETBOARD_RADIUS_IN, DEFAULT_NUM_FRETS,
+    DEFAULT_FRETBOARD_RADIUS_IN, DEFAULT_NUM_FRETS, DEFAULT_FRETBOARD_THICKNESS_IN,
     MIN_FRETS, MAX_FRETS, FRET_SPINNER_STEP,
-    FRETBOARD_THICKNESS_CM, FRETBOARD_OVERHANG_IN,
-    BINDING_WIDTH_IN, STRING_NUT_INSET_IN,
+    FRETBOARD_OVERHANG_IN, BINDING_WIDTH_IN, STRING_NUT_INSET_IN,
     UNIT_IMPERIAL, UNIT_METRIC, UNIT_NONE
 )
 from .unit_utils import convert_value_for_display, get_unit_label
@@ -27,7 +26,7 @@ ui  = app.userInterface
 def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
                     number_of_frets: int, scale_length: float,
                     fretboard_radius_nut: float, fretboard_radius_end: float, fretboard_overhang: float,
-                    string_nut_inset: float, binding_width: float,
+                    string_nut_inset: float, binding_width: float, fretboard_thickness: float,
                     component_name: str = "Fretboard", overwrite_existing: bool = True):
     """Create a guitar fretboard in Fusion 360.
 
@@ -41,6 +40,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         fretboard_overhang: Distance beyond last fret in cm (internal units)
         string_nut_inset: Distance strings are inset from nut edges in cm (internal units)
         binding_width: Width of binding on each side (distance edges extend beyond strings) in cm (internal units)
+        fretboard_thickness: Thickness of the fretboard in cm (internal units)
         component_name: Base name for the component (default: "Fretboard")
         overwrite_existing: If True, overwrite existing component with same name; if False, append timestamp
     """
@@ -115,7 +115,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
 
     # Create the 3D fretboard body by lofting between the sketches
     if nut_arc and end_arc and fretboard_end_sketch:
-        fretboard_body = create_fretboard_body(targetComp, sketch_yz, fretboard_end_sketch, FRETBOARD_THICKNESS_CM)
+        fretboard_body = create_fretboard_body(targetComp, sketch_yz, fretboard_end_sketch, fretboard_thickness)
         if fretboard_body:
             fretboard_body.name = final_component_name
         else:
@@ -194,8 +194,8 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
                                'cm', adsk.core.ValueInput.createByReal(DEFAULT_FRETBOARD_RADIUS_IN * CM_PER_INCH))
             fretboard_radius_end_input.unitType = unit_type
 
-            # Advanced Parameters Group
-            advanced_group = inputs.addGroupCommandInput('advanced_group', 'Advanced Parameters')
+            # Optional Parameters Group
+            advanced_group = inputs.addGroupCommandInput('advanced_group', 'Optional Parameters')
             advanced_group.isExpanded = False
             advanced_group.isEnabledCheckBoxDisplayed = False
             advanced_inputs = advanced_group.children
@@ -214,6 +214,11 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
                                'cm', adsk.core.ValueInput.createByReal(BINDING_WIDTH_IN * CM_PER_INCH))
             binding_width_input.unitType = unit_type
             binding_width_input.tooltip = 'Width of binding on each side (distance fretboard edges extend beyond strings)'
+
+            fretboard_thickness_input = advanced_inputs.addValueInput('fretboard_thickness', 'Fretboard Thickness',
+                               'cm', adsk.core.ValueInput.createByReal(DEFAULT_FRETBOARD_THICKNESS_IN * CM_PER_INCH))
+            fretboard_thickness_input.unitType = unit_type
+            fretboard_thickness_input.tooltip = 'Thickness of the fretboard body'
 
             # Component Settings Group
             component_group = inputs.addGroupCommandInput('component_group', 'Component Settings')
@@ -262,11 +267,16 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
             fretboard_overhang_cm = inputs.itemById('fretboard_overhang').value
             string_nut_inset_cm = inputs.itemById('string_nut_inset').value
             binding_width_cm = inputs.itemById('binding_width').value
+            fretboard_thickness_cm = inputs.itemById('fretboard_thickness').value
             component_name = inputs.itemById('component_name').value
             overwrite_existing = inputs.itemById('overwrite_existing').value
 
             if nut_width_cm <= 0 or bridge_spacing_cm <= 0 or num_frets <= 0 or scale_length_cm <= 0:
                 ui.messageBox('Error: All values must be positive.')
+                return
+
+            if fretboard_thickness_cm <= 0:
+                ui.messageBox('Error: Fretboard thickness must be positive.')
                 return
 
             if fretboard_overhang_cm < 0:
@@ -283,7 +293,7 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
 
             create_fretboard(nut_width_cm, bridge_spacing_cm, num_frets,
                            scale_length_cm, fretboard_radius_nut_cm, fretboard_radius_end_cm, fretboard_overhang_cm,
-                           string_nut_inset_cm, binding_width_cm,
+                           string_nut_inset_cm, binding_width_cm, fretboard_thickness_cm,
                            component_name.strip(), overwrite_existing)
 
             unit_label = get_unit_label(use_imperial)
@@ -292,6 +302,7 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
             scale_length_display = convert_value_for_display(scale_length_cm, use_imperial)
             fretboard_radius_nut_display = convert_value_for_display(fretboard_radius_nut_cm, use_imperial)
             fretboard_radius_end_display = convert_value_for_display(fretboard_radius_end_cm, use_imperial)
+            fretboard_thickness_display = convert_value_for_display(fretboard_thickness_cm, use_imperial)
 
             # Determine the actual component name that was created
             actual_component_name = component_name.strip()
@@ -307,7 +318,8 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
                          f'Number of frets: {num_frets}\n' +
                          f'Scale length: {scale_length_display:.3f} {unit_label}\n' +
                          f'Fretboard radius (nut): {fretboard_radius_nut_display:.3f} {unit_label}\n' +
-                         f'Fretboard radius (end): {fretboard_radius_end_display:.3f} {unit_label}')
+                         f'Fretboard radius (end): {fretboard_radius_end_display:.3f} {unit_label}\n' +
+                         f'Fretboard thickness: {fretboard_thickness_display:.3f} {unit_label}')
 
         except:  #pylint:disable=bare-except
             app.log(f'Failed:\n{traceback.format_exc()}')
