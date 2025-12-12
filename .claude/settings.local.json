@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(\"/c/Program Files/WindowsApps/25415Inkscape.Inkscape_1.4.21.0_x64__9waqn51p1ttv2/VFS/ProgramFilesX64/Inkscape/bin/inkscape.exe\" LuthiersToolkit.svg --export-type=png --export-filename=Resources/16x16.png -w 16 -h 16)"
+    ]
+  }
+}
