@@ -193,7 +193,7 @@ def register_fret_calculator_command(handlers):
     cmdDef = ui.commandDefinitions.itemById('luthiersToolkit_fretCalculator')
     if not cmdDef:
         import os
-        icon_folder = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'Resources')
+        icon_folder = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'Resources', 'FretCalculator')
         cmdDef = ui.commandDefinitions.addButtonDefinition(
             'luthiersToolkit_fretCalculator',
             'Fret Calculator',

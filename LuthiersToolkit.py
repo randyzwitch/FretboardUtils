@@ -33,19 +33,18 @@ def run(context):
         fretboard_cmd = register_fretboard_command(handlers)
         fret_calc_cmd = register_fret_calculator_command(handlers)
 
-        # Add fretboard command to the panel
+        # Add fretboard command to the panel (promoted - shows as main icon)
         fretboard_control = panel.controls.itemById('luthiersToolkit_fretboardGenerator')
         if not fretboard_control:
             fretboard_control = panel.controls.addCommand(fretboard_cmd)
             fretboard_control.isPromoted = True
             fretboard_control.isPromotedByDefault = True
 
-        # Add fret calculator command to the panel
+        # Add fret calculator command to the panel (not promoted - shows in dropdown only)
         fret_calc_control = panel.controls.itemById('luthiersToolkit_fretCalculator')
         if not fret_calc_control:
             fret_calc_control = panel.controls.addCommand(fret_calc_cmd)
-            fret_calc_control.isPromoted = True
-            fret_calc_control.isPromotedByDefault = True
+            fret_calc_control.isPromoted = False
 
     except:  #pylint:disable=bare-except
         ui.messageBox(f"Failed to start Luthier's Toolkit:\n{traceback.format_exc()}")

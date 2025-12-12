@@ -344,7 +344,7 @@ def register_fretboard_command(handlers):
     cmdDef = ui.commandDefinitions.itemById('luthiersToolkit_fretboardGenerator')
     if not cmdDef:
         import os
-        icon_folder = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'Resources')
+        icon_folder = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'Resources', 'FretboardGenerator')
         cmdDef = ui.commandDefinitions.addButtonDefinition(
             'luthiersToolkit_fretboardGenerator',
             'Fretboard Generator',
