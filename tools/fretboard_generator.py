@@ -133,8 +133,8 @@ class FretboardCommandDestroyHandler(adsk.core.CommandEventHandler):
 
     def notify(self, args):
         try:
-            # Clean up handlers when command is destroyed
-            adsk.terminate()
+            # Command is being destroyed, nothing special to clean up for add-ins
+            pass
         except:  #pylint:disable=bare-except
             app.log(f'Failed:\n{traceback.format_exc()}')
 

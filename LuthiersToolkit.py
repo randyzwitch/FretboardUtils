@@ -8,6 +8,7 @@ import adsk.core
 import adsk.fusion
 
 from .tools.fretboard_generator import register_fretboard_command, unregister_fretboard_command
+from .tools.fret_calculator import register_fret_calculator_command, unregister_fret_calculator_command
 
 app = adsk.core.Application.get()
 ui = app.userInterface
@@ -30,6 +31,7 @@ def run(context):
 
         # Register all tools
         fretboard_cmd = register_fretboard_command(handlers)
+        fret_calc_cmd = register_fret_calculator_command(handlers)
 
         # Add fretboard command to the panel
         fretboard_control = panel.controls.itemById('luthiersToolkit_fretboardGenerator')
@@ -37,6 +39,13 @@ def run(context):
             fretboard_control = panel.controls.addCommand(fretboard_cmd)
             fretboard_control.isPromoted = True
             fretboard_control.isPromotedByDefault = True
+
+        # Add fret calculator command to the panel
+        fret_calc_control = panel.controls.itemById('luthiersToolkit_fretCalculator')
+        if not fret_calc_control:
+            fret_calc_control = panel.controls.addCommand(fret_calc_cmd)
+            fret_calc_control.isPromoted = True
+            fret_calc_control.isPromotedByDefault = True
 
     except:  #pylint:disable=bare-except
         ui.messageBox(f"Failed to start Luthier's Toolkit:\n{traceback.format_exc()}")
@@ -53,6 +62,7 @@ def stop(context):
 
         # Unregister commands
         unregister_fretboard_command()
+        unregister_fret_calculator_command()
 
         # Clear handlers
         handlers.clear()
