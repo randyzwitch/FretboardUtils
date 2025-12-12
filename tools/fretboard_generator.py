@@ -1,27 +1,28 @@
-"""This file acts as the main module for this script."""
+"""Fretboard Generator tool for Luthier's Toolkit."""
 
 import traceback
 import time
 import adsk.core
 import adsk.fusion
 
-from .math_utils import calculate_fret_positions
-from .constants import (
+from ..math_utils import calculate_fret_positions
+from ..constants import (
     CM_PER_INCH,
     DEFAULT_NUT_WIDTH_IN, DEFAULT_BRIDGE_SPACING_IN, DEFAULT_SCALE_LENGTH_IN,
     DEFAULT_FRETBOARD_RADIUS_IN, DEFAULT_NUM_FRETS, DEFAULT_FRETBOARD_THICKNESS_IN,
     MIN_FRETS, MAX_FRETS, FRET_SPINNER_STEP,
     FRETBOARD_OVERHANG_IN, BINDING_WIDTH_IN, STRING_NUT_INSET_IN,
-    UNIT_IMPERIAL, UNIT_METRIC, UNIT_NONE
+    UNIT_IMPERIAL, UNIT_METRIC
 )
-from .unit_utils import convert_value_for_display, get_unit_label
-from .component_utils import get_or_create_component
-from .parameter_utils import create_user_parameters
-from .sketch_utils import create_fretboard_layout_sketch, create_radius_arc_with_constraints
-from .body_utils import create_fretboard_body
+from ..unit_utils import convert_value_for_display, get_unit_label
+from ..component_utils import get_or_create_component
+from ..parameter_utils import create_user_parameters
+from ..sketch_utils import create_fretboard_layout_sketch, create_radius_arc_with_constraints
+from ..body_utils import create_fretboard_body
 
 app = adsk.core.Application.get()
-ui  = app.userInterface
+ui = app.userInterface
+
 
 def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
                     number_of_frets: int, scale_length: float,
@@ -123,6 +124,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     else:
         app.log('Warning: Could not create body - missing sketch or arc references')
 
+
 class FretboardCommandDestroyHandler(adsk.core.CommandEventHandler):
     """Handler for when the command is destroyed (dialog closed)."""
 
@@ -150,7 +152,7 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
             # Add handler for when the command is destroyed
             onDestroy = FretboardCommandDestroyHandler()
             cmd.destroy.add(onDestroy)
-            handlers.append(onDestroy)
+            self.handlers.append(onDestroy)
             inputs = cmd.commandInputs
 
             design = adsk.fusion.Design.cast(app.activeProduct)
@@ -236,10 +238,14 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
 
             onExecute = FretboardCommandExecuteHandler()
             cmd.execute.add(onExecute)
-            handlers.append(onExecute)
+            self.handlers.append(onExecute)
 
         except:  #pylint:disable=bare-except
             app.log(f'Failed:\n{traceback.format_exc()}')
+
+    def __init__(self):
+        super().__init__()
+        self.handlers = []
 
 
 class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
@@ -325,55 +331,35 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
             app.log(f'Failed:\n{traceback.format_exc()}')
 
 
-handlers = []
+def register_fretboard_command(handlers):
+    """Register the fretboard generator command.
+
+    Args:
+        handlers: List to store event handlers to prevent garbage collection
+
+    Returns:
+        The command definition that was registered
+    """
+    # Register the command definition
+    cmdDef = ui.commandDefinitions.itemById('luthiersToolkit_fretboardGenerator')
+    if not cmdDef:
+        cmdDef = ui.commandDefinitions.addButtonDefinition(
+            'luthiersToolkit_fretboardGenerator',
+            'Fretboard Generator',
+            'Generate a guitar fretboard with custom parameters',
+            ''  # No icon for now
+        )
+
+    # Connect the command created event
+    onCommandCreated = FretboardCommandCreatedHandler()
+    cmdDef.commandCreated.add(onCommandCreated)
+    handlers.append(onCommandCreated)
+
+    return cmdDef
 
 
-def run(context):
-    """Called when the add-in is started (loaded)."""
-    try:
-        # Register the command definition
-        cmdDef = ui.commandDefinitions.itemById('fretboardGenerator')
-        if not cmdDef:
-            cmdDef = ui.commandDefinitions.addButtonDefinition(
-                'fretboardGenerator',
-                'Fretboard Generator',
-                'Generate a guitar fretboard with custom parameters',
-                ''  # No icon for now
-            )
-
-        # Connect the command created event
-        onCommandCreated = FretboardCommandCreatedHandler()
-        cmdDef.commandCreated.add(onCommandCreated)
-        handlers.append(onCommandCreated)
-
-        # Add the command to the CREATE panel in the MODEL workspace
-        workspace = ui.workspaces.itemById('FusionSolidEnvironment')
-        panel = workspace.toolbarPanels.itemById('SolidCreatePanel')
-
-        # Add button control to panel (check if it already exists first)
-        cmdControl = panel.controls.itemById('fretboardGenerator')
-        if not cmdControl:
-            cmdControl = panel.controls.addCommand(cmdDef)
-            cmdControl.isPromoted = False  # Don't promote to main toolbar by default
-
-    except:  #pylint:disable=bare-except
-        ui.messageBox(f'Failed to start add-in:\n{traceback.format_exc()}')
-
-
-def stop(context):
-    """Called when the add-in is stopped (unloaded)."""
-    try:
-        # Remove the button from the panel
-        workspace = ui.workspaces.itemById('FusionSolidEnvironment')
-        panel = workspace.toolbarPanels.itemById('SolidCreatePanel')
-        cmdControl = panel.controls.itemById('fretboardGenerator')
-        if cmdControl:
-            cmdControl.deleteMe()
-
-        # Remove the command definition
-        cmdDef = ui.commandDefinitions.itemById('fretboardGenerator')
-        if cmdDef:
-            cmdDef.deleteMe()
-
-    except:  #pylint:disable=bare-except
-        ui.messageBox(f'Failed to stop add-in:\n{traceback.format_exc()}')
+def unregister_fretboard_command():
+    """Unregister the fretboard generator command."""
+    cmdDef = ui.commandDefinitions.itemById('luthiersToolkit_fretboardGenerator')
+    if cmdDef:
+        cmdDef.deleteMe()
