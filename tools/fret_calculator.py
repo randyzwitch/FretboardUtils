@@ -26,7 +26,7 @@ class FretCalculatorCommandDestroyHandler(adsk.core.CommandEventHandler):
     def __init__(self):
         super().__init__()
 
-    def notify(self, args):
+    def notify(self, eventArgs):
         try:
             # Command is being destroyed, nothing special to clean up for add-ins
             pass
@@ -41,9 +41,9 @@ class FretCalculatorCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
         super().__init__()
         self.handlers = []
 
-    def notify(self, args):
+    def notify(self, eventArgs):
         try:
-            cmd = args.command
+            cmd = eventArgs.command
 
             # Add handler for when the command is destroyed
             onDestroy = FretCalculatorCommandDestroyHandler()
@@ -127,9 +127,9 @@ class FretCalculatorCommandExecuteHandler(adsk.core.CommandEventHandler):
     def __init__(self):
         super().__init__()
 
-    def notify(self, args):
+    def notify(self, eventArgs):
         try:
-            cmd = args.command
+            cmd = eventArgs.command
             inputs = cmd.commandInputs
 
             design = adsk.fusion.Design.cast(app.activeProduct)
@@ -137,15 +137,15 @@ class FretCalculatorCommandExecuteHandler(adsk.core.CommandEventHandler):
             default_length_units = units_mgr.defaultLengthUnits
             use_imperial = default_length_units in ['in', 'ft']
 
-            nut_width_cm = inputs.itemById('nut_width').value
-            bridge_spacing_cm = inputs.itemById('bridge_spacing').value
-            num_frets = inputs.itemById('num_frets').value
-            scale_length_cm = inputs.itemById('scale_length').value
-            fretboard_radius_nut_cm = inputs.itemById('fretboard_radius_nut').value
-            fretboard_radius_end_cm = inputs.itemById('fretboard_radius_end').value
-            fretboard_overhang_cm = inputs.itemById('fretboard_overhang').value
-            string_nut_inset_cm = inputs.itemById('string_nut_inset').value
-            binding_width_cm = inputs.itemById('binding_width').value
+            nut_width_cm = adsk.core.ValueCommandInput.cast(inputs.itemById('nut_width')).value
+            bridge_spacing_cm = adsk.core.ValueCommandInput.cast(inputs.itemById('bridge_spacing')).value
+            num_frets = adsk.core.IntegerSpinnerCommandInput.cast(inputs.itemById('num_frets')).value
+            scale_length_cm = adsk.core.ValueCommandInput.cast(inputs.itemById('scale_length')).value
+            fretboard_radius_nut_cm = adsk.core.ValueCommandInput.cast(inputs.itemById('fretboard_radius_nut')).value
+            fretboard_radius_end_cm = adsk.core.ValueCommandInput.cast(inputs.itemById('fretboard_radius_end')).value
+            fretboard_overhang_cm = adsk.core.ValueCommandInput.cast(inputs.itemById('fretboard_overhang')).value
+            string_nut_inset_cm = adsk.core.ValueCommandInput.cast(inputs.itemById('string_nut_inset')).value
+            binding_width_cm = adsk.core.ValueCommandInput.cast(inputs.itemById('binding_width')).value
 
             if nut_width_cm <= 0 or bridge_spacing_cm <= 0 or num_frets <= 0 or scale_length_cm <= 0:
                 ui.messageBox('Error: All values must be positive.')
