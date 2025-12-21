@@ -1,0 +1,9 @@
+# Development dependencies for Luthier's Toolkit
+# Install with: pip install -r requirements-dev.txt
+
+# Linting and type checking
+pylint>=3.0.0
+pyright>=1.1.0
+
+# Note: These should be installed in the Fusion 360 Python environment:
+# C:/Users/rzwit/AppData/Local/Autodesk/webdeploy/production/dc97b9bb6e0e34fb60f2a307fef8daa292dfb8f5/Python/python.exe -m pip install -r requirements-dev.txt

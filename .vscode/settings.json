@@ -1,5 +1,38 @@
 {
-	"python.autoComplete.extraPaths":	["C:/Users/rzwit/AppData/Roaming/Autodesk/Autodesk Fusion 360/API/Python/defs"],
-	"python.analysis.extraPaths":	["C:/Users/rzwit/AppData/Roaming/Autodesk/Autodesk Fusion 360/API/Python/defs"],
-	"python.defaultInterpreterPath":	"C:/Users/rzwit/AppData/Local/Autodesk/webdeploy/production/dc97b9bb6e0e34fb60f2a307fef8daa292dfb8f5/Python/python.exe"
+	"python.autoComplete.extraPaths": ["C:/Users/rzwit/AppData/Roaming/Autodesk/Autodesk Fusion 360/API/Python/defs"],
+	"python.analysis.extraPaths": ["C:/Users/rzwit/AppData/Roaming/Autodesk/Autodesk Fusion 360/API/Python/defs"],
+	"python.defaultInterpreterPath": "C:/Users/rzwit/AppData/Local/Autodesk/webdeploy/production/dc97b9bb6e0e34fb60f2a307fef8daa292dfb8f5/Python/python.exe",
+
+	// Linting configuration
+	"python.linting.enabled": true,
+	"python.linting.pylintEnabled": true,
+	"python.linting.pylintPath": "python",
+	"python.linting.pylintArgs": ["-m", "pylint"],
+	"python.linting.lintOnSave": true,
+
+	// Pyright/Pylance configuration
+	"python.analysis.typeCheckingMode": "basic",
+	"python.analysis.diagnosticMode": "workspace",
+	"python.analysis.autoImportCompletions": true,
+	"python.analysis.diagnosticSeverityOverrides": {
+		"reportMissingImports": "information",
+		"reportMissingTypeStubs": "none",
+		"reportGeneralTypeIssues": "none",
+		"reportOptionalMemberAccess": "none",
+		"reportOptionalSubscript": "none",
+		"reportPrivateUsage": "none",
+		"reportUnusedImport": "warning",
+		"reportUnusedVariable": "warning",
+		"reportDuplicateImport": "error"
+	},
+
+	// Formatting
+	"python.formatting.provider": "none",
+	"editor.formatOnSave": false,
+	"editor.rulers": [120],
+
+	// File associations
+	"files.associations": {
+		"*.py": "python"
+	}
 }

@@ -1,0 +1,71 @@
+[tool.pylint.main]
+# Use multiple processes to speed up Pylint
+jobs = 0
+# Minimum Python version to use for version dependent checks
+py-version = "3.9"
+
+[tool.pylint.messages_control]
+# Disable specific warnings that are common in Fusion 360 add-ins
+disable = [
+    "C0103",  # invalid-name (Fusion 360 uses camelCase from API)
+    "W0703",  # broad-except (sometimes needed for Fusion 360 error handling)
+    "C0114",  # missing-module-docstring
+    "C0115",  # missing-class-docstring
+    "C0116",  # missing-function-docstring
+    "E0401",  # import-error (Fusion 360 modules not available in system Python)
+    "W0613",  # unused-argument (Fusion 360 callbacks require specific signatures)
+]
+
+[tool.pylint.format]
+# Maximum number of characters on a single line
+max-line-length = 120
+# Allow the body of an if to be on the same line if there is no else
+single-line-if-stmt = true
+
+[tool.pylint.design]
+# Maximum number of arguments for function / method
+max-args = 10
+# Maximum number of attributes for a class
+max-attributes = 15
+# Maximum number of locals for function / method
+max-locals = 20
+
+[tool.pylint.typecheck]
+# List of members which are set dynamically and missed by pylint inference
+generated-members = ["adsk.*"]
+
+[tool.pyright]
+# Use the Fusion 360 Python interpreter
+pythonVersion = "3.9"
+pythonPlatform = "Windows"
+
+# Include source directories
+include = [".", "tools", "utils"]
+
+# Exclude directories
+exclude = [
+    "**/__pycache__",
+    "**/.git",
+    "**/node_modules",
+    ".vscode",
+    "debug"
+]
+
+# Type checking mode
+typeCheckingMode = "basic"
+
+# Report settings
+reportMissingImports = true
+reportMissingTypeStubs = false
+reportUnusedImport = "warning"
+reportUnusedClass = "warning"
+reportUnusedFunction = "warning"
+reportUnusedVariable = "warning"
+reportDuplicateImport = "error"
+reportOptionalMemberAccess = "none"
+reportGeneralTypeIssues = "none"
+reportOptionalSubscript = "none"
+reportPrivateUsage = "none"
+
+# Stub path for Fusion 360 API
+stubPath = "C:/Users/rzwit/AppData/Roaming/Autodesk/Autodesk Fusion 360/API/Python/defs"
