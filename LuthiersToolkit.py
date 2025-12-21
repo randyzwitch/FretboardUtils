@@ -9,7 +9,7 @@ import adsk.fusion
 
 from .tools.fretboard_generator import register_fretboard_command, unregister_fretboard_command
 from .tools.fret_calculator import register_fret_calculator_command, unregister_fret_calculator_command
-from .tools.plane_inspector import register_plane_inspector_command, unregister_plane_inspector_command
+from .debug.plane_inspector import register_plane_inspector_command, unregister_plane_inspector_command
 
 app = adsk.core.Application.get()
 ui = app.userInterface

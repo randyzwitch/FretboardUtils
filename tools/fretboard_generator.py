@@ -143,6 +143,12 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
                     app.log('Binding bodies created successfully')
                 else:
                     app.log('Warning: Could not create binding bodies')
+
+            # Hide all sketches after the fretboard is created
+            sketch.isLightBulbOn = False
+            sketch_yz.isLightBulbOn = False
+            if fretboard_end_sketch:
+                fretboard_end_sketch.isLightBulbOn = False
         else:
             app.log('Warning: Could not create fretboard body')
 
@@ -238,6 +244,10 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
             string_nut_inset_input.unitType = unit_type
             string_nut_inset_input.tooltip = 'Distance strings are inset from nut edges'
 
+            # Binding checkbox
+            include_binding_input = advanced_inputs.addBoolValueInput('include_binding', 'Include Binding', True, '', BINDING_WIDTH_IN > 0)
+            include_binding_input.tooltip = 'Create separate binding bodies on the edges'
+
             binding_width_input = advanced_inputs.addValueInput('binding_width', 'Binding Width',
                                'cm', adsk.core.ValueInput.createByReal(BINDING_WIDTH_IN * CM_PER_INCH))
             binding_width_input.unitType = unit_type
@@ -294,6 +304,7 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
             fretboard_radius_end_cm = adsk.core.ValueCommandInput.cast(inputs.itemById('fretboard_radius_end')).value
             fretboard_overhang_cm = adsk.core.ValueCommandInput.cast(inputs.itemById('fretboard_overhang')).value
             string_nut_inset_cm = adsk.core.ValueCommandInput.cast(inputs.itemById('string_nut_inset')).value
+            include_binding = adsk.core.BoolValueCommandInput.cast(inputs.itemById('include_binding')).value
             binding_width_cm = adsk.core.ValueCommandInput.cast(inputs.itemById('binding_width')).value
             fretboard_thickness_cm = adsk.core.ValueCommandInput.cast(inputs.itemById('fretboard_thickness')).value
             component_name = adsk.core.StringValueCommandInput.cast(inputs.itemById('component_name')).value
@@ -319,9 +330,12 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
                 ui.messageBox('Error: Component name cannot be empty.')
                 return
 
+            # If binding is not enabled, set binding width to 0
+            final_binding_width = binding_width_cm if include_binding else 0
+
             create_fretboard(nut_width_cm, bridge_spacing_cm, num_frets,
                            scale_length_cm, fretboard_radius_nut_cm, fretboard_radius_end_cm, fretboard_overhang_cm,
-                           string_nut_inset_cm, binding_width_cm, fretboard_thickness_cm,
+                           string_nut_inset_cm, final_binding_width, fretboard_thickness_cm,
                            component_name.strip(), overwrite_existing)
 
             unit_label = get_unit_label(use_imperial)
