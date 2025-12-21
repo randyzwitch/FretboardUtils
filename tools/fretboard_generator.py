@@ -17,8 +17,8 @@ from ..constants import (
 from ..unit_utils import convert_value_for_display, get_unit_label
 from ..component_utils import get_or_create_component
 from ..parameter_utils import create_user_parameters
-from ..sketch_utils import create_fretboard_layout_sketch, create_radius_arc_with_constraints
-from ..body_utils import create_fretboard_body
+from ..sketch_utils import create_fretboard_layout_sketch, create_radius_arc_with_constraints, create_binding_profiles
+from ..body_utils import create_fretboard_body, create_binding_bodies_with_planes
 
 app = adsk.core.Application.get()
 ui = app.userInterface
@@ -82,6 +82,16 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         fret_positions, fretboard_overhang
     )
 
+    # Create binding profiles if binding width is specified
+    left_outer_edge = None
+    right_outer_edge = None
+    left_inner_edge = None
+    right_inner_edge = None
+    if binding_width > 0:
+        left_outer_edge, right_outer_edge, left_inner_edge, right_inner_edge = create_binding_profiles(
+            sketch, nut_width, binding_width, fretboard_end_distance, width_at_fretboard_end_parallel
+        )
+
     # Create the nut radius arc
     nut_arc = None
     if nut_line_ref:
@@ -100,6 +110,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         planeInput.setByOffset(yzPlane, adsk.core.ValueInput.createByReal(-fretboard_end_distance))
         fretboard_end_plane = planes.add(planeInput)
         fretboard_end_plane.name = "Fretboard End Plane"
+        fretboard_end_plane.isLightBulbOn = False
 
         # Create sketch on the new construction plane
         fretboard_end_sketch = sketches.add(fretboard_end_plane)
@@ -119,8 +130,22 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         fretboard_body = create_fretboard_body(targetComp, sketch_yz, fretboard_end_sketch, fretboard_thickness)
         if fretboard_body:
             fretboard_body.name = final_component_name
+
+            # Create binding bodies if we have the edge lines
+            if left_inner_edge and right_inner_edge and binding_width > 0:
+                left_binding, right_binding, center_fretboard = create_binding_bodies_with_planes(
+                    targetComp, fretboard_body, left_inner_edge, right_inner_edge
+                )
+                if left_binding and right_binding and center_fretboard:
+                    left_binding.name = "Left Binding"
+                    right_binding.name = "Right Binding"
+                    center_fretboard.name = final_component_name
+                    app.log('Binding bodies created successfully')
+                else:
+                    app.log('Warning: Could not create binding bodies')
         else:
             app.log('Warning: Could not create fretboard body')
+
     else:
         app.log('Warning: Could not create body - missing sketch or arc references')
 

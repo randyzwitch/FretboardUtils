@@ -246,6 +246,95 @@ def create_fretboard_layout_sketch(sketch, params, nut_width: float, string_spac
     return nut_line, fretboard_end_line, width_at_fretboard_end_parallel
 
 
+def create_binding_profiles(sketch, nut_width: float, binding_width: float,
+                           fretboard_end_distance: float, width_at_fretboard_end: float):
+    """Create closed rectangular profiles for binding on the fretboard layout sketch.
+
+    Creates two rectangular profiles representing the binding areas on each edge of the fretboard.
+
+    Args:
+        sketch: The XY plane sketch containing the fretboard layout
+        nut_width: Width at the nut in cm
+        binding_width: Width of binding on each side in cm
+        fretboard_end_distance: Distance from nut to fretboard end in cm
+        width_at_fretboard_end: Width at the fretboard end in cm
+
+    Returns:
+        Tuple of (left_binding_curves, right_binding_curves) where each is a list of 4 sketch lines
+    """
+    app = adsk.core.Application.get()
+    lines = sketch.sketchCurves.sketchLines
+
+    # Calculate the inner and outer Y coordinates for binding at nut
+    left_outer_nut = nut_width / 2
+    left_inner_nut = left_outer_nut - binding_width
+    right_outer_nut = -nut_width / 2
+    right_inner_nut = right_outer_nut + binding_width
+
+    # Calculate the inner and outer Y coordinates for binding at fretboard end
+    left_outer_end = width_at_fretboard_end / 2
+    left_inner_end = left_outer_end - binding_width
+    right_outer_end = -width_at_fretboard_end / 2
+    right_inner_end = right_outer_end + binding_width
+
+    # Create left binding profile (closed rectangle)
+    # Top edge (outer)
+    left_top = lines.addByTwoPoints(
+        adsk.core.Point3D.create(0, left_outer_nut, 0),
+        adsk.core.Point3D.create(-fretboard_end_distance, left_outer_end, 0)
+    )
+
+    # End edge
+    left_end = lines.addByTwoPoints(
+        adsk.core.Point3D.create(-fretboard_end_distance, left_outer_end, 0),
+        adsk.core.Point3D.create(-fretboard_end_distance, left_inner_end, 0)
+    )
+
+    # Bottom edge (inner)
+    left_bottom = lines.addByTwoPoints(
+        adsk.core.Point3D.create(-fretboard_end_distance, left_inner_end, 0),
+        adsk.core.Point3D.create(0, left_inner_nut, 0)
+    )
+
+    # Nut edge
+    left_nut = lines.addByTwoPoints(
+        adsk.core.Point3D.create(0, left_inner_nut, 0),
+        adsk.core.Point3D.create(0, left_outer_nut, 0)
+    )
+
+    # Create right binding profile (closed rectangle)
+    # Top edge (inner)
+    right_top = lines.addByTwoPoints(
+        adsk.core.Point3D.create(0, right_inner_nut, 0),
+        adsk.core.Point3D.create(-fretboard_end_distance, right_inner_end, 0)
+    )
+
+    # End edge
+    right_end = lines.addByTwoPoints(
+        adsk.core.Point3D.create(-fretboard_end_distance, right_inner_end, 0),
+        adsk.core.Point3D.create(-fretboard_end_distance, right_outer_end, 0)
+    )
+
+    # Bottom edge (outer)
+    right_bottom = lines.addByTwoPoints(
+        adsk.core.Point3D.create(-fretboard_end_distance, right_outer_end, 0),
+        adsk.core.Point3D.create(0, right_outer_nut, 0)
+    )
+
+    # Nut edge
+    right_nut = lines.addByTwoPoints(
+        adsk.core.Point3D.create(0, right_outer_nut, 0),
+        adsk.core.Point3D.create(0, right_inner_nut, 0)
+    )
+
+    app.log(f'Created binding profiles with width {binding_width} cm')
+
+    # Return both the outer edge lines and inner edge lines
+    # Outer edges: left_top, right_bottom
+    # Inner edges (for planes): left_bottom, right_top
+    return (left_top, right_bottom, left_bottom, right_top)
+
+
 def create_radius_arc_with_constraints(sketch, line_to_project, chord_width: float,
                                       radius: float, x_position: float,
                                       radius_param_name: str):

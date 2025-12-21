@@ -24,14 +24,39 @@ def get_or_create_component(rootComp, component_name: str, overwrite_existing: b
         for occ in rootComp.occurrences:
             if occ.component.name == component_name:
                 target_occurrence = occ
-                # Clear existing sketches and bodies in the component
+                # Clear existing content in the component
+                # Delete in the correct order: features first (they reference planes),
+                # then construction planes, then sketches, then bodies
                 comp = occ.component
+
+                # Remove all features (these may reference construction planes)
+                features = comp.features
+                while features.count > 0:
+                    try:
+                        features.item(features.count - 1).deleteMe()
+                    except:
+                        break
+
+                # Remove all construction planes
+                while comp.constructionPlanes.count > 0:
+                    try:
+                        comp.constructionPlanes.item(comp.constructionPlanes.count - 1).deleteMe()
+                    except:
+                        break
+
                 # Remove all sketches
                 while comp.sketches.count > 0:
-                    comp.sketches.item(0).deleteMe()
+                    try:
+                        comp.sketches.item(comp.sketches.count - 1).deleteMe()
+                    except:
+                        break
+
                 # Remove all bodies
                 while comp.bRepBodies.count > 0:
-                    comp.bRepBodies.item(0).deleteMe()
+                    try:
+                        comp.bRepBodies.item(comp.bRepBodies.count - 1).deleteMe()
+                    except:
+                        break
                 break
     else:
         # Append unix timestamp to create unique name

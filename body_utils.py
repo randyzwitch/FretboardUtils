@@ -4,6 +4,104 @@ import adsk.core
 import adsk.fusion
 
 
+def create_binding_bodies_with_planes(targetComp, fretboard_body, left_edge_line, right_edge_line):
+    """Create binding bodies by splitting the fretboard with construction planes.
+
+    Creates two construction planes perpendicular to the binding edge lines,
+    then uses them to split the fretboard into 3 pieces.
+
+    Args:
+        targetComp: The target component
+        fretboard_body: The fretboard body to split
+        left_edge_line: The outer left edge line from the layout sketch
+        right_edge_line: The outer right edge line from the layout sketch
+
+    Returns:
+        Tuple of (left_binding_body, right_binding_body, center_fretboard_body) or (None, None, None) on error
+    """
+    app = adsk.core.Application.get()
+
+    try:
+        # Create construction planes at 90 degrees from the sketch plane along the binding edge lines
+        planes = targetComp.constructionPlanes
+
+        # Get the sketch plane (XY plane) that contains the edge lines
+        sketch_plane = left_edge_line.parentSketch.referencePlane
+
+        # Create left binding plane - 90 degrees from sketch plane along the left edge line
+        left_plane_input = planes.createInput()
+        angle_value = adsk.core.ValueInput.createByReal(1.5707963267948966)  # π/2 radians = 90 degrees
+        left_plane_input.setByAngle(left_edge_line, angle_value, sketch_plane)
+        left_plane = planes.add(left_plane_input)
+        left_plane.name = "Left Binding Plane"
+        left_plane.isLightBulbOn = False
+
+        # Create right binding plane - 90 degrees from sketch plane along the right edge line
+        right_plane_input = planes.createInput()
+        right_plane_input.setByAngle(right_edge_line, angle_value, sketch_plane)
+        right_plane = planes.add(right_plane_input)
+        right_plane.name = "Right Binding Plane"
+        right_plane.isLightBulbOn = False
+
+        # Split the fretboard with the left plane first
+        split_features = targetComp.features.splitBodyFeatures
+
+        split_input1 = split_features.createInput(fretboard_body, left_plane, True)
+        split_feature1 = split_features.add(split_input1)
+
+        left_body = None
+        remaining_body = None
+
+        if split_feature1 and split_feature1.bodies.count >= 2:
+            app.log(f'First split created {split_feature1.bodies.count} bodies')
+
+            # Find which body is the left binding (should be in positive Y)
+            for i in range(split_feature1.bodies.count):
+                body = split_feature1.bodies.item(i)
+                bbox = body.boundingBox
+                # Left binding should be mostly in positive Y
+                if bbox.minPoint.y > 0:
+                    left_body = body
+                    left_body.name = "Left Binding"
+                    app.log(f'Found left binding')
+                else:
+                    remaining_body = body
+
+        right_body = None
+        center_body = None
+
+        if remaining_body and right_plane:
+            # Split the remaining body with the right plane
+            split_input2 = split_features.createInput(remaining_body, right_plane, True)
+            split_feature2 = split_features.add(split_input2)
+
+            if split_feature2 and split_feature2.bodies.count >= 2:
+                app.log(f'Second split created {split_feature2.bodies.count} bodies')
+
+                # Find which body is the right binding (should be in negative Y)
+                # and which is the center fretboard (should be near Y=0)
+                for i in range(split_feature2.bodies.count):
+                    body = split_feature2.bodies.item(i)
+                    bbox = body.boundingBox
+                    # Right binding should be mostly in negative Y
+                    if bbox.maxPoint.y < 0:
+                        right_body = body
+                        right_body.name = "Right Binding"
+                        app.log(f'Found right binding')
+                    else:
+                        # This is the center fretboard body
+                        center_body = body
+                        app.log(f'Found center fretboard body')
+
+        return (left_body, right_body, center_body)
+
+    except Exception as e:
+        app.log(f'Error creating binding bodies with planes: {str(e)}')
+        import traceback
+        app.log(traceback.format_exc())
+        return (None, None, None)
+
+
 def create_fretboard_body(targetComp, nut_sketch, end_sketch, fretboard_thickness: float):
     """Create the 3D fretboard body by lofting between closed profiles and adding thickness.
 
