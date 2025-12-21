@@ -327,8 +327,6 @@ def create_binding_profiles(sketch, nut_width: float, binding_width: float,
         adsk.core.Point3D.create(0, right_inner_nut, 0)
     )
 
-    app.log(f'Created binding profiles with width {binding_width} cm')
-
     # Return both the outer edge lines and inner edge lines
     # Outer edges: left_top, right_bottom
     # Inner edges (for planes): left_bottom, right_top

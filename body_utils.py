@@ -4,6 +4,93 @@ import adsk.core
 import adsk.fusion
 
 
+def set_body_appearance(body, color):
+    """Set a body's appearance to the specified color.
+
+    Args:
+        body: The body to set the appearance on
+        color: The color name (e.g., 'Green', 'Red', 'Blue')
+
+    Returns:
+        True if successful, False otherwise
+    """
+    app = adsk.core.Application.get()
+
+    try:
+        design = adsk.fusion.Design.cast(app.activeProduct)
+
+        # First check if we already created a Binding_[color] appearance in this design
+        binding_appearance_name = f'Binding_{color}'
+        try:
+            existing_binding = design.appearances.itemByName(binding_appearance_name)
+            if existing_binding:
+                body.appearance = existing_binding
+                return True
+        except:
+            pass
+
+        # List of possible appearance names to try from libraries
+        appearance_names = [
+            f'Paint - Enamel Glossy ({color})',
+            f'Paint - Enamel ({color})',
+            f'Plastic - Glossy ({color})',
+            f'Plastic ({color})',
+            color
+        ]
+
+        # Try to find the appearance in the material libraries
+        for lib in app.materialLibraries:
+            for appearance_name in appearance_names:
+                try:
+                    color_appearance = lib.appearances.itemByName(appearance_name)
+                    if color_appearance:
+                        design_appearance = design.appearances.addByCopy(color_appearance, binding_appearance_name)
+                        body.appearance = design_appearance
+                        return True
+                except:
+                    continue
+
+        # If not found in libraries, try to find in existing design appearances
+        for appearance_name in appearance_names:
+            try:
+                existing_appearance = design.appearances.itemByName(appearance_name)
+                if existing_appearance:
+                    body.appearance = existing_appearance
+                    return True
+            except:
+                continue
+
+        # Last resort: create a basic colored appearance
+        if design.appearances.count > 0:
+            template_appearance = design.appearances.item(0)
+            new_appearance = design.appearances.addByCopy(template_appearance, binding_appearance_name)
+        else:
+            new_appearance = design.appearances.add(binding_appearance_name)
+
+        # Set the color properties
+        if new_appearance.appearanceProperties:
+            color_prop = new_appearance.appearanceProperties.itemById('Color')
+            if color_prop:
+                color_value = adsk.core.Color.create(0, 255, 0, 255)  # Default to green
+                if color.lower() == 'red':
+                    color_value = adsk.core.Color.create(255, 0, 0, 255)
+                elif color.lower() == 'blue':
+                    color_value = adsk.core.Color.create(0, 0, 255, 255)
+                elif color.lower() == 'yellow':
+                    color_value = adsk.core.Color.create(255, 255, 0, 255)
+
+                color_prop.value = color_value
+
+        body.appearance = new_appearance
+        return True
+
+    except Exception as e:
+        app.log(f'Error setting body appearance: {str(e)}')
+        import traceback
+        app.log(traceback.format_exc())
+        return False
+
+
 def create_binding_bodies_with_planes(targetComp, fretboard_body, left_edge_line, right_edge_line):
     """Create binding bodies by splitting the fretboard with construction planes.
 
@@ -53,8 +140,6 @@ def create_binding_bodies_with_planes(targetComp, fretboard_body, left_edge_line
         remaining_body = None
 
         if split_feature1 and split_feature1.bodies.count >= 2:
-            app.log(f'First split created {split_feature1.bodies.count} bodies')
-
             # Find which body is the left binding (should be in positive Y)
             for i in range(split_feature1.bodies.count):
                 body = split_feature1.bodies.item(i)
@@ -63,7 +148,6 @@ def create_binding_bodies_with_planes(targetComp, fretboard_body, left_edge_line
                 if bbox.minPoint.y > 0:
                     left_body = body
                     left_body.name = "Left Binding"
-                    app.log(f'Found left binding')
                 else:
                     remaining_body = body
 
@@ -76,8 +160,6 @@ def create_binding_bodies_with_planes(targetComp, fretboard_body, left_edge_line
             split_feature2 = split_features.add(split_input2)
 
             if split_feature2 and split_feature2.bodies.count >= 2:
-                app.log(f'Second split created {split_feature2.bodies.count} bodies')
-
                 # Find which body is the right binding (should be in negative Y)
                 # and which is the center fretboard (should be near Y=0)
                 for i in range(split_feature2.bodies.count):
@@ -87,11 +169,9 @@ def create_binding_bodies_with_planes(targetComp, fretboard_body, left_edge_line
                     if bbox.maxPoint.y < 0:
                         right_body = body
                         right_body.name = "Right Binding"
-                        app.log(f'Found right binding')
                     else:
                         # This is the center fretboard body
                         center_body = body
-                        app.log(f'Found center fretboard body')
 
         return (left_body, right_body, center_body)
 

@@ -12,13 +12,13 @@ from ..constants import (
     DEFAULT_FRETBOARD_RADIUS_IN, DEFAULT_NUM_FRETS, DEFAULT_FRETBOARD_THICKNESS_IN,
     MIN_FRETS, MAX_FRETS, FRET_SPINNER_STEP,
     FRETBOARD_OVERHANG_IN, BINDING_WIDTH_IN, STRING_NUT_INSET_IN,
-    UNIT_IMPERIAL, UNIT_METRIC
+    UNIT_IMPERIAL, UNIT_METRIC, BINDING_COLOR
 )
 from ..unit_utils import convert_value_for_display, get_unit_label
 from ..component_utils import get_or_create_component
 from ..parameter_utils import create_user_parameters
 from ..sketch_utils import create_fretboard_layout_sketch, create_radius_arc_with_constraints, create_binding_profiles
-from ..body_utils import create_fretboard_body, create_binding_bodies_with_planes
+from ..body_utils import create_fretboard_body, create_binding_bodies_with_planes, set_body_appearance
 
 app = adsk.core.Application.get()
 ui = app.userInterface
@@ -140,7 +140,10 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
                     left_binding.name = "Left Binding"
                     right_binding.name = "Right Binding"
                     center_fretboard.name = final_component_name
-                    app.log('Binding bodies created successfully')
+
+                    # Set binding bodies to the specified color
+                    set_body_appearance(left_binding, BINDING_COLOR)
+                    set_body_appearance(right_binding, BINDING_COLOR)
                 else:
                     app.log('Warning: Could not create binding bodies')
 

@@ -26,3 +26,6 @@ STRING_NUT_INSET_IN = 0.125  # Distance strings are inset from nut edges
 UNIT_IMPERIAL = 'in'
 UNIT_METRIC = 'cm'
 UNIT_NONE = ''
+
+# Appearance settings
+BINDING_COLOR = 'Green'
