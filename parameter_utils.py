@@ -50,7 +50,7 @@ def add_or_update_parameter(params, name: str, value_cm: float, unit: str, comme
 def create_user_parameters(design, nut_width: float, string_spacing_at_bridge: float,
                           scale_length: float, fretboard_radius_nut: float,
                           fretboard_radius_end: float, number_of_frets: int,
-                          binding_width: float, string_nut_inset: float,
+                          string_nut_inset: float,
                           fretboard_overhang: float, fret_positions: list):
     """Create or update all user parameters for the fretboard.
 
@@ -62,7 +62,6 @@ def create_user_parameters(design, nut_width: float, string_spacing_at_bridge: f
         fretboard_radius_nut: Radius at nut in cm
         fretboard_radius_end: Radius at end in cm
         number_of_frets: Number of frets
-        binding_width: Binding width in cm
         string_nut_inset: String nut inset in cm
         fretboard_overhang: Overhang distance in cm
         fret_positions: List of fret positions
@@ -79,7 +78,6 @@ def create_user_parameters(design, nut_width: float, string_spacing_at_bridge: f
         add_or_update_parameter(params, 'fretboard_radius_nut', fretboard_radius_nut, UNIT_IMPERIAL, 'Fretboard radius at nut')
         add_or_update_parameter(params, 'fretboard_radius_end', fretboard_radius_end, UNIT_IMPERIAL, 'Fretboard radius at end')
         add_or_update_parameter(params, 'number_of_frets', number_of_frets, UNIT_NONE, 'Number of frets')
-        add_or_update_parameter(params, 'binding_width', binding_width, UNIT_IMPERIAL, 'Binding width')
         add_or_update_parameter(params, 'string_nut_inset', string_nut_inset, UNIT_IMPERIAL, 'String nut inset')
 
         for i, fret_pos in enumerate(fret_positions, start=1):

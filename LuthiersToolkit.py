@@ -9,6 +9,7 @@ import adsk.fusion
 
 from .tools.fretboard_generator import register_fretboard_command, unregister_fretboard_command
 from .tools.fret_calculator import register_fret_calculator_command, unregister_fret_calculator_command
+from .tools.binding_generator import register_binding_command, unregister_binding_command
 
 app = adsk.core.Application.get()
 ui = app.userInterface
@@ -32,6 +33,7 @@ def run(context):
         # Register all tools
         fretboard_cmd = register_fretboard_command(handlers)
         fret_calc_cmd = register_fret_calculator_command(handlers)
+        binding_cmd = register_binding_command(handlers)
 
         # Add fretboard command to the panel (promoted - shows as main icon)
         fretboard_control = panel.controls.itemById('luthiersToolkit_fretboardGenerator')
@@ -39,6 +41,13 @@ def run(context):
             fretboard_control = panel.controls.addCommand(fretboard_cmd)
             fretboard_control.isPromoted = True
             fretboard_control.isPromotedByDefault = True
+
+        # Add binding command to the panel (promoted - shows as main icon)
+        binding_control = panel.controls.itemById('luthiersToolkit_bindingGenerator')
+        if not binding_control:
+            binding_control = panel.controls.addCommand(binding_cmd)
+            binding_control.isPromoted = True
+            binding_control.isPromotedByDefault = True
 
         # Add fret calculator command to the panel (not promoted - shows in dropdown only)
         fret_calc_control = panel.controls.itemById('luthiersToolkit_fretCalculator')
@@ -62,6 +71,7 @@ def stop(context):
         # Unregister commands
         unregister_fretboard_command()
         unregister_fret_calculator_command()
+        unregister_binding_command()
 
         # Clear handlers
         handlers.clear()

@@ -19,7 +19,7 @@ FRET_SPINNER_STEP = 1
 DEFAULT_FRETBOARD_THICKNESS_IN = 0.25  # Default thickness of 1/4 inch
 FRET_SLOT_WIDTH_CM = 0.06  # 0.6mm = 0.06cm (approximately 0.023 inches)
 FRETBOARD_OVERHANG_IN = 0.25  # Distance beyond last fret in inches
-BINDING_WIDTH_IN = 0.125  # Width of binding on each side (distance edges extend beyond strings)
+BINDING_WIDTH_IN = 0.09  # Width of binding on each side in inches
 STRING_NUT_INSET_IN = 0.125  # Distance strings are inset from nut edges
 
 # Unit display labels
