@@ -173,6 +173,29 @@ class FretboardCommandDestroyHandler(adsk.core.CommandEventHandler):
             app.log(f'Failed:\n{traceback.format_exc()}')
 
 
+class FretboardCommandInputChangedHandler(adsk.core.InputChangedEventHandler):
+    """Handler for when command inputs are changed."""
+
+    def __init__(self):
+        super().__init__()
+
+    def notify(self, eventArgs):
+        try:
+            cmd = eventArgs.firingEvent.sender
+            inputs = cmd.commandInputs
+            changed_input = eventArgs.input
+
+            # Show/hide binding width based on include_binding checkbox
+            if changed_input.id == 'include_binding':
+                include_binding = adsk.core.BoolValueCommandInput.cast(changed_input)
+                binding_width_input = adsk.core.ValueCommandInput.cast(inputs.itemById('binding_width'))
+                if binding_width_input:
+                    binding_width_input.isVisible = include_binding.value
+
+        except:  #pylint:disable=bare-except
+            app.log(f'Failed:\n{traceback.format_exc()}')
+
+
 class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
     """Handler for when the command is created."""
 
@@ -188,6 +211,11 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
             onDestroy = FretboardCommandDestroyHandler()
             cmd.destroy.add(onDestroy)
             self.handlers.append(onDestroy)
+
+            # Add handler for when inputs are changed
+            onInputChanged = FretboardCommandInputChangedHandler()
+            cmd.inputChanged.add(onInputChanged)
+            self.handlers.append(onInputChanged)
             inputs = cmd.commandInputs
 
             design = adsk.fusion.Design.cast(app.activeProduct)
@@ -231,6 +259,16 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
                                'cm', adsk.core.ValueInput.createByReal(DEFAULT_FRETBOARD_RADIUS_IN * CM_PER_INCH))
             fretboard_radius_end_input.unitType = unit_type
 
+            # Binding checkbox
+            include_binding_input = fretboard_inputs.addBoolValueInput('include_binding', 'Include Binding', True, '', BINDING_WIDTH_IN > 0)
+            include_binding_input.tooltip = 'Create separate binding bodies on the edges'
+
+            binding_width_input = fretboard_inputs.addValueInput('binding_width', 'Binding Width',
+                               'cm', adsk.core.ValueInput.createByReal(BINDING_WIDTH_IN * CM_PER_INCH))
+            binding_width_input.unitType = unit_type
+            binding_width_input.tooltip = 'Width of binding on each side (distance fretboard edges extend beyond strings)'
+            binding_width_input.isVisible = include_binding_input.value
+
             # Optional Parameters Group
             advanced_group = inputs.addGroupCommandInput('advanced_group', 'Optional Parameters')
             advanced_group.isExpanded = False
@@ -246,15 +284,6 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
                                'cm', adsk.core.ValueInput.createByReal(STRING_NUT_INSET_IN * CM_PER_INCH))
             string_nut_inset_input.unitType = unit_type
             string_nut_inset_input.tooltip = 'Distance strings are inset from nut edges'
-
-            # Binding checkbox
-            include_binding_input = advanced_inputs.addBoolValueInput('include_binding', 'Include Binding', True, '', BINDING_WIDTH_IN > 0)
-            include_binding_input.tooltip = 'Create separate binding bodies on the edges'
-
-            binding_width_input = advanced_inputs.addValueInput('binding_width', 'Binding Width',
-                               'cm', adsk.core.ValueInput.createByReal(BINDING_WIDTH_IN * CM_PER_INCH))
-            binding_width_input.unitType = unit_type
-            binding_width_input.tooltip = 'Width of binding on each side (distance fretboard edges extend beyond strings)'
 
             fretboard_thickness_input = advanced_inputs.addValueInput('fretboard_thickness', 'Fretboard Thickness',
                                'cm', adsk.core.ValueInput.createByReal(DEFAULT_FRETBOARD_THICKNESS_IN * CM_PER_INCH))
