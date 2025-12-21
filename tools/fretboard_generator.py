@@ -5,8 +5,8 @@ import time
 import adsk.core
 import adsk.fusion
 
-from ..math_utils import calculate_fret_positions
-from ..constants import (
+from ..utils.math_utils import calculate_fret_positions
+from ..utils.constants import (
     CM_PER_INCH,
     DEFAULT_NUT_WIDTH_IN, DEFAULT_BRIDGE_SPACING_IN, DEFAULT_SCALE_LENGTH_IN,
     DEFAULT_FRETBOARD_RADIUS_IN, DEFAULT_NUM_FRETS, DEFAULT_FRETBOARD_THICKNESS_IN,
@@ -14,11 +14,11 @@ from ..constants import (
     FRETBOARD_OVERHANG_IN, BINDING_WIDTH_IN, STRING_NUT_INSET_IN,
     UNIT_IMPERIAL, UNIT_METRIC, BINDING_COLOR
 )
-from ..unit_utils import convert_value_for_display, get_unit_label
-from ..component_utils import get_or_create_component
-from ..parameter_utils import create_user_parameters
-from ..sketch_utils import create_fretboard_layout_sketch, create_radius_arc_with_constraints, create_binding_profiles
-from ..body_utils import create_fretboard_body, create_binding_bodies_with_planes, set_body_appearance
+from ..utils.unit_utils import convert_value_for_display, get_unit_label
+from ..utils.component_utils import get_or_create_component
+from ..utils.parameter_utils import create_user_parameters
+from ..utils.sketch_utils import create_fretboard_layout_sketch, create_radius_arc_with_constraints, create_binding_profiles
+from ..utils.body_utils import create_fretboard_body, create_binding_bodies_with_planes, set_body_appearance
 
 app = adsk.core.Application.get()
 ui = app.userInterface

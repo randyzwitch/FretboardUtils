@@ -4,9 +4,9 @@ import traceback
 import adsk.core
 import adsk.fusion
 
-from ..math_utils import calculate_fret_positions
-from ..parameter_utils import create_user_parameters
-from ..constants import (
+from ..utils.math_utils import calculate_fret_positions
+from ..utils.parameter_utils import create_user_parameters
+from ..utils.constants import (
     CM_PER_INCH,
     DEFAULT_NUT_WIDTH_IN, DEFAULT_BRIDGE_SPACING_IN, DEFAULT_SCALE_LENGTH_IN,
     DEFAULT_FRETBOARD_RADIUS_IN, DEFAULT_NUM_FRETS,
@@ -14,7 +14,7 @@ from ..constants import (
     FRETBOARD_OVERHANG_IN, BINDING_WIDTH_IN, STRING_NUT_INSET_IN,
     UNIT_IMPERIAL, UNIT_METRIC
 )
-from ..unit_utils import convert_value_for_display, get_unit_label
+from ..utils.unit_utils import convert_value_for_display, get_unit_label
 
 app = adsk.core.Application.get()
 ui = app.userInterface
