@@ -246,6 +246,90 @@ def create_fretboard_layout_sketch(sketch, params, nut_width: float, string_spac
     return nut_line, fretboard_end_line, width_at_fretboard_end_parallel
 
 
+def create_fret_width_sketch(sketch, params, nut_string_spacing: float, string_spacing_at_bridge: float,
+                             scale_length: float, fret_positions: list, fret_tang_width: float,
+                             projected_fret_lines):
+    """Create a sketch with closed rectangular profiles for fret tang slots.
+
+    Creates closed rectangular profiles for each fret, symmetrical around each projected fret line.
+    Each rectangle represents the fret tang slot.
+
+    Args:
+        sketch: The XY plane sketch to create fret tang slot profiles in
+        params: Design user parameters
+        nut_string_spacing: Actual string spacing at nut (after inset)
+        string_spacing_at_bridge: Width at the bridge in cm
+        scale_length: Scale length in cm
+        fret_positions: List of fret positions from nut
+        fret_tang_width: Width of fret tang slots (total width of rectangle) in cm
+        projected_fret_lines: Collection of projected fret construction lines
+
+    Returns:
+        List of created fret tang slot profiles
+    """
+    lines = sketch.sketchCurves.sketchLines
+    constraints = sketch.geometricConstraints
+    half_fret_tang_width = fret_tang_width / 2
+    fret_tang_profiles = []
+
+    # Create a closed rectangular profile for each projected fret line
+    for i in range(projected_fret_lines.count):
+        projected_line = projected_fret_lines.item(i)
+
+        # Get the X position and Y extents of this fret line
+        fret_x = projected_line.startSketchPoint.geometry.x
+        start_y = projected_line.startSketchPoint.geometry.y
+        end_y = projected_line.endSketchPoint.geometry.y
+
+        # Calculate X positions for left and right edges (offset from fret center)
+        # Left edge is closer to nut (less negative X), right edge is farther (more negative X)
+        left_x = fret_x + half_fret_tang_width
+        right_x = fret_x - half_fret_tang_width
+
+        # Create the four lines of the closed rectangle
+        # Left vertical line (closer to nut)
+        left_line = lines.addByTwoPoints(
+            adsk.core.Point3D.create(left_x, start_y, 0),
+            adsk.core.Point3D.create(left_x, end_y, 0)
+        )
+        left_line.isConstruction = False
+
+        # Top horizontal line
+        top_line = lines.addByTwoPoints(
+            adsk.core.Point3D.create(left_x, end_y, 0),
+            adsk.core.Point3D.create(right_x, end_y, 0)
+        )
+        top_line.isConstruction = False
+
+        # Right vertical line (farther from nut)
+        right_line = lines.addByTwoPoints(
+            adsk.core.Point3D.create(right_x, end_y, 0),
+            adsk.core.Point3D.create(right_x, start_y, 0)
+        )
+        right_line.isConstruction = False
+
+        # Bottom horizontal line
+        bottom_line = lines.addByTwoPoints(
+            adsk.core.Point3D.create(right_x, start_y, 0),
+            adsk.core.Point3D.create(left_x, start_y, 0)
+        )
+        bottom_line.isConstruction = False
+
+        # Add coincident constraints to close the profile
+        try:
+            constraints.addCoincident(top_line.startSketchPoint, left_line.endSketchPoint)
+            constraints.addCoincident(top_line.endSketchPoint, right_line.startSketchPoint)
+            constraints.addCoincident(bottom_line.startSketchPoint, right_line.endSketchPoint)
+            constraints.addCoincident(bottom_line.endSketchPoint, left_line.startSketchPoint)
+        except Exception as e:
+            # If constraints fail, the rectangle is still created at the right position
+            pass
+
+        fret_tang_profiles.append((left_line, top_line, right_line, bottom_line))
+
+    return fret_tang_profiles
+
+
 def create_binding_profiles(sketch, nut_width: float, binding_width: float,
                            fretboard_end_distance: float, width_at_fretboard_end: float):
     """Create closed rectangular profiles for binding on the fretboard layout sketch.

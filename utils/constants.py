@@ -17,6 +17,7 @@ FRET_SPINNER_STEP = 1
 
 # Fretboard geometry
 DEFAULT_FRETBOARD_THICKNESS_IN = 0.25  # Default thickness of 1/4 inch
+DEFAULT_FRET_TANG_WIDTH_IN = 0.023  # Default fret tang width in inches
 FRET_SLOT_WIDTH_CM = 0.06  # 0.6mm = 0.06cm (approximately 0.023 inches)
 FRETBOARD_OVERHANG_IN = 0.25  # Distance beyond last fret in inches
 BINDING_WIDTH_IN = 0.09  # Width of binding on each side in inches

@@ -11,6 +11,7 @@ from ..utils.constants import (
     CM_PER_INCH,
     DEFAULT_NUT_WIDTH_IN, DEFAULT_BRIDGE_SPACING_IN, DEFAULT_SCALE_LENGTH_IN,
     DEFAULT_FRETBOARD_RADIUS_IN, DEFAULT_NUM_FRETS, DEFAULT_FRETBOARD_THICKNESS_IN,
+    DEFAULT_FRET_TANG_WIDTH_IN,
     MIN_FRETS, MAX_FRETS, FRET_SPINNER_STEP,
     FRETBOARD_OVERHANG_IN, BINDING_WIDTH_IN, STRING_NUT_INSET_IN,
     UNIT_IMPERIAL, UNIT_METRIC, BINDING_COLOR
@@ -19,7 +20,8 @@ from ..utils.unit_utils import convert_value_for_display, get_unit_label
 from ..utils.component_utils import get_or_create_component
 from ..utils.parameter_utils import create_user_parameters
 from ..utils.sketch_utils import (
-    create_fretboard_layout_sketch, create_radius_arc_with_constraints, create_binding_profiles
+    create_fretboard_layout_sketch, create_radius_arc_with_constraints, create_binding_profiles,
+    create_fret_width_sketch
 )
 from ..utils.body_utils import (
     create_fretboard_body, create_binding_bodies_with_planes, set_body_appearance
@@ -33,6 +35,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
                     number_of_frets: int, scale_length: float,
                     fretboard_radius_nut: float, fretboard_radius_end: float, fretboard_overhang: float,
                     string_nut_inset: float, binding_width: float, fretboard_thickness: float,
+                    fret_tang_width: float,
                     component_name: str = "Fretboard", overwrite_existing: bool = True):
     """Create a guitar fretboard in Fusion 360.
 
@@ -47,6 +50,7 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         string_nut_inset: Distance strings are inset from nut edges in cm (internal units)
         binding_width: Width of binding on each side (distance edges extend beyond strings) in cm (internal units)
         fretboard_thickness: Thickness of the fretboard in cm (internal units)
+        fret_tang_width: Width of fret tang slots in cm (internal units)
         component_name: Base name for the component (default: "Fretboard")
         overwrite_existing: If True, overwrite existing component with same name; if False, append timestamp
     """
@@ -86,6 +90,45 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         scale_length, nut_string_spacing, fretboard_end_distance,
         fret_positions, fretboard_overhang
     )
+
+    # Create fret tang width sketch and project the fret construction lines
+    fret_tang_width_sketch = None
+    if fret_tang_width > 0:
+        fret_tang_width_sketch = sketches.add(xyPlane)
+        fret_tang_width_sketch.name = "Fret Tang Widths"
+
+        # Find and project all fret construction lines (excluding bridge end line)
+        fret_lines = []
+        for line in sketch.sketchCurves.sketchLines:
+            # Find fret construction lines (perpendicular to centerline, construction lines)
+            if line.isConstruction:
+                start_x = line.startSketchPoint.geometry.x
+                start_y = line.startSketchPoint.geometry.y
+                end_x = line.endSketchPoint.geometry.x
+                end_y = line.endSketchPoint.geometry.y
+
+                # Check if this is a vertical line (fret line) by checking if X coords are same
+                # Exclude the bridge end line (which is at -scale_length distance)
+                if abs(start_x - end_x) < 0.0001 and abs(start_y + end_y) < 0.0001:
+                    # This is a fret line (vertical and centered on Y axis)
+                    # Skip the bridge end line by checking if it's at the scale length position
+                    if abs(start_x + scale_length) > 0.0001:  # Not at -scale_length
+                        fret_lines.append(line)
+
+        # Project the fret lines into the new sketch
+        if fret_lines:
+            entities_to_project = adsk.core.ObjectCollection.create()
+            for fret_line in fret_lines:
+                entities_to_project.add(fret_line)
+            projected_fret_lines = fret_tang_width_sketch.project(entities_to_project)
+
+            # Create fret tang width profiles using the projected lines
+            create_fret_width_sketch(
+                fret_tang_width_sketch, params, nut_string_spacing, string_spacing_at_bridge,
+                scale_length, fret_positions, fret_tang_width, projected_fret_lines
+            )
+        else:
+            app.log('Warning: Could not find fret construction lines to project')
 
     # Create binding profiles if binding width is specified
     left_inner_edge = None
@@ -153,6 +196,8 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
             # Hide all sketches after the fretboard is created
             sketch.isLightBulbOn = False
             sketch_yz.isLightBulbOn = False
+            if fret_tang_width_sketch:
+                fret_tang_width_sketch.isLightBulbOn = False
             if fretboard_end_sketch:
                 fretboard_end_sketch.isLightBulbOn = False
         else:
@@ -295,6 +340,11 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
             fretboard_thickness_input.unitType = unit_type
             fretboard_thickness_input.tooltip = 'Thickness of the fretboard body'
 
+            fret_tang_width_input = advanced_inputs.addValueInput('fret_tang_width', 'Fret Tang Width',
+                               'cm', adsk.core.ValueInput.createByReal(DEFAULT_FRET_TANG_WIDTH_IN * CM_PER_INCH))
+            fret_tang_width_input.unitType = unit_type
+            fret_tang_width_input.tooltip = 'Width of fret tang slots (distance between the two lines around each fret)'
+
             # Component Settings Group
             component_group = inputs.addGroupCommandInput('component_group', 'Component Settings')
             component_group.isExpanded = True
@@ -346,6 +396,7 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
             include_binding = adsk.core.BoolValueCommandInput.cast(inputs.itemById('include_binding')).value
             binding_width_cm = adsk.core.ValueCommandInput.cast(inputs.itemById('binding_width')).value
             fretboard_thickness_cm = adsk.core.ValueCommandInput.cast(inputs.itemById('fretboard_thickness')).value
+            fret_tang_width_cm = adsk.core.ValueCommandInput.cast(inputs.itemById('fret_tang_width')).value
             component_name = adsk.core.StringValueCommandInput.cast(inputs.itemById('component_name')).value
             overwrite_existing = adsk.core.BoolValueCommandInput.cast(inputs.itemById('overwrite_existing')).value
 
@@ -355,6 +406,10 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
 
             if fretboard_thickness_cm <= 0:
                 ui.messageBox('Error: Fretboard thickness must be positive.')
+                return
+
+            if fret_tang_width_cm <= 0:
+                ui.messageBox('Error: Fret tang width must be positive.')
                 return
 
             if fretboard_overhang_cm < 0:
@@ -374,7 +429,7 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
 
             create_fretboard(nut_width_cm, bridge_spacing_cm, num_frets,
                            scale_length_cm, fretboard_radius_nut_cm, fretboard_radius_end_cm, fretboard_overhang_cm,
-                           string_nut_inset_cm, final_binding_width, fretboard_thickness_cm,
+                           string_nut_inset_cm, final_binding_width, fretboard_thickness_cm, fret_tang_width_cm,
                            component_name.strip(), overwrite_existing)
 
             unit_label = get_unit_label(use_imperial)
