@@ -1,5 +1,6 @@
 """Fretboard Generator tool for Luthier's Toolkit."""
 
+import os
 import traceback
 import time
 import adsk.core
@@ -17,8 +18,12 @@ from ..utils.constants import (
 from ..utils.unit_utils import convert_value_for_display, get_unit_label
 from ..utils.component_utils import get_or_create_component
 from ..utils.parameter_utils import create_user_parameters
-from ..utils.sketch_utils import create_fretboard_layout_sketch, create_radius_arc_with_constraints, create_binding_profiles
-from ..utils.body_utils import create_fretboard_body, create_binding_bodies_with_planes, set_body_appearance
+from ..utils.sketch_utils import (
+    create_fretboard_layout_sketch, create_radius_arc_with_constraints, create_binding_profiles
+)
+from ..utils.body_utils import (
+    create_fretboard_body, create_binding_bodies_with_planes, set_body_appearance
+)
 
 app = adsk.core.Application.get()
 ui = app.userInterface
@@ -83,12 +88,10 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
     )
 
     # Create binding profiles if binding width is specified
-    left_outer_edge = None
-    right_outer_edge = None
     left_inner_edge = None
     right_inner_edge = None
     if binding_width > 0:
-        left_outer_edge, right_outer_edge, left_inner_edge, right_inner_edge = create_binding_profiles(
+        _, _, left_inner_edge, right_inner_edge = create_binding_profiles(
             sketch, nut_width, binding_width, fretboard_end_distance, width_at_fretboard_end_parallel
         )
 
@@ -162,9 +165,6 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
 class FretboardCommandDestroyHandler(adsk.core.CommandEventHandler):
     """Handler for when the command is destroyed (dialog closed)."""
 
-    def __init__(self):
-        super().__init__()
-
     def notify(self, eventArgs):
         try:
             # Command is being destroyed, nothing special to clean up for add-ins
@@ -175,9 +175,6 @@ class FretboardCommandDestroyHandler(adsk.core.CommandEventHandler):
 
 class FretboardCommandInputChangedHandler(adsk.core.InputChangedEventHandler):
     """Handler for when command inputs are changed."""
-
-    def __init__(self):
-        super().__init__()
 
     def notify(self, eventArgs):
         try:
@@ -251,22 +248,30 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
                                'cm', adsk.core.ValueInput.createByReal(DEFAULT_SCALE_LENGTH_IN * CM_PER_INCH))
             scale_length_input.unitType = unit_type
 
-            fretboard_radius_nut_input = fretboard_inputs.addValueInput('fretboard_radius_nut', 'Fretboard Radius (Nut)',
-                               'cm', adsk.core.ValueInput.createByReal(DEFAULT_FRETBOARD_RADIUS_IN * CM_PER_INCH))
+            fretboard_radius_nut_input = fretboard_inputs.addValueInput(
+                'fretboard_radius_nut', 'Fretboard Radius (Nut)',
+                'cm', adsk.core.ValueInput.createByReal(DEFAULT_FRETBOARD_RADIUS_IN * CM_PER_INCH)
+            )
             fretboard_radius_nut_input.unitType = unit_type
 
-            fretboard_radius_end_input = fretboard_inputs.addValueInput('fretboard_radius_end', 'Fretboard Radius (End)',
-                               'cm', adsk.core.ValueInput.createByReal(DEFAULT_FRETBOARD_RADIUS_IN * CM_PER_INCH))
+            fretboard_radius_end_input = fretboard_inputs.addValueInput(
+                'fretboard_radius_end', 'Fretboard Radius (End)',
+                'cm', adsk.core.ValueInput.createByReal(DEFAULT_FRETBOARD_RADIUS_IN * CM_PER_INCH)
+            )
             fretboard_radius_end_input.unitType = unit_type
 
             # Binding checkbox
-            include_binding_input = fretboard_inputs.addBoolValueInput('include_binding', 'Include Binding', True, '', BINDING_WIDTH_IN > 0)
+            include_binding_input = fretboard_inputs.addBoolValueInput(
+                'include_binding', 'Include Binding', True, '', BINDING_WIDTH_IN > 0
+            )
             include_binding_input.tooltip = 'Create separate binding bodies on the edges'
 
             binding_width_input = fretboard_inputs.addValueInput('binding_width', 'Binding Width',
                                'cm', adsk.core.ValueInput.createByReal(BINDING_WIDTH_IN * CM_PER_INCH))
             binding_width_input.unitType = unit_type
-            binding_width_input.tooltip = 'Width of binding on each side (distance fretboard edges extend beyond strings)'
+            binding_width_input.tooltip = (
+                'Width of binding on each side (distance fretboard edges extend beyond strings)'
+            )
             binding_width_input.isVisible = include_binding_input.value
 
             # Optional Parameters Group
@@ -301,8 +306,13 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
             component_name_input.tooltip = 'Name for the fretboard component'
 
             # Overwrite existing component checkbox
-            overwrite_input = component_inputs.addBoolValueInput('overwrite_existing', 'Overwrite Existing Component', True, '', True)
-            overwrite_input.tooltip = 'If checked, overwrites existing component with same name. If unchecked, appends timestamp to create new version.'
+            overwrite_input = component_inputs.addBoolValueInput(
+                'overwrite_existing', 'Overwrite Existing Component', True, '', True
+            )
+            overwrite_input.tooltip = (
+                'If checked, overwrites existing component with same name. '
+                'If unchecked, appends timestamp to create new version.'
+            )
 
             onExecute = FretboardCommandExecuteHandler()
             cmd.execute.add(onExecute)
@@ -314,9 +324,6 @@ class FretboardCommandCreatedHandler(adsk.core.CommandCreatedEventHandler):
 
 class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
     """Handler for when the command is executed."""
-
-    def __init__(self):
-        super().__init__()
 
     def notify(self, eventArgs):
         try:
@@ -384,9 +391,9 @@ class FretboardCommandExecuteHandler(adsk.core.CommandEventHandler):
                 timestamp = int(time.time())
                 actual_component_name = f"{component_name.strip()}_{timestamp}"
 
-            ui.messageBox(f'Fretboard generated successfully!\n\n' +
+            ui.messageBox('Fretboard generated successfully!\n\n' +
                          f'Component: {actual_component_name}\n' +
-                         f'Parameters:\n' +
+                         'Parameters:\n' +
                          f'Nut width: {nut_width_display:.3f} {unit_label}\n' +
                          f'Bridge spacing: {bridge_spacing_display:.3f} {unit_label}\n' +
                          f'Number of frets: {num_frets}\n' +
@@ -411,7 +418,6 @@ def register_fretboard_command(handlers):
     # Register the command definition
     cmdDef = ui.commandDefinitions.itemById('luthiersToolkit_fretboardGenerator')
     if not cmdDef:
-        import os
         icon_folder = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'Resources', 'FretboardGenerator')
         cmdDef = ui.commandDefinitions.addButtonDefinition(
             'luthiersToolkit_fretboardGenerator',
