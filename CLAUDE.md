@@ -1,0 +1,1 @@
+- Only use methods from the API docs (no making up your own!), located at https://help.autodesk.com/view/fusion360/ENU/?guid=GUID-7B5A90C8-E94C-48DA-B16B-430729B734DC

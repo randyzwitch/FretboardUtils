@@ -91,45 +91,6 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         fret_positions, fretboard_overhang
     )
 
-    # Create fret tang width sketch and project the fret construction lines
-    fret_tang_width_sketch = None
-    if fret_tang_width > 0:
-        fret_tang_width_sketch = sketches.add(xyPlane)
-        fret_tang_width_sketch.name = "Fret Tang Widths"
-
-        # Find and project all fret construction lines (excluding bridge end line)
-        fret_lines = []
-        for line in sketch.sketchCurves.sketchLines:
-            # Find fret construction lines (perpendicular to centerline, construction lines)
-            if line.isConstruction:
-                start_x = line.startSketchPoint.geometry.x
-                start_y = line.startSketchPoint.geometry.y
-                end_x = line.endSketchPoint.geometry.x
-                end_y = line.endSketchPoint.geometry.y
-
-                # Check if this is a vertical line (fret line) by checking if X coords are same
-                # Exclude the bridge end line (which is at -scale_length distance)
-                if abs(start_x - end_x) < 0.0001 and abs(start_y + end_y) < 0.0001:
-                    # This is a fret line (vertical and centered on Y axis)
-                    # Skip the bridge end line by checking if it's at the scale length position
-                    if abs(start_x + scale_length) > 0.0001:  # Not at -scale_length
-                        fret_lines.append(line)
-
-        # Project the fret lines into the new sketch
-        if fret_lines:
-            entities_to_project = adsk.core.ObjectCollection.create()
-            for fret_line in fret_lines:
-                entities_to_project.add(fret_line)
-            projected_fret_lines = fret_tang_width_sketch.project(entities_to_project)
-
-            # Create fret tang width profiles using the projected lines
-            create_fret_width_sketch(
-                fret_tang_width_sketch, params, nut_string_spacing, string_spacing_at_bridge,
-                scale_length, fret_positions, fret_tang_width, projected_fret_lines
-            )
-        else:
-            app.log('Warning: Could not find fret construction lines to project')
-
     # Create binding profiles if binding width is specified
     left_inner_edge = None
     right_inner_edge = None
@@ -176,6 +137,45 @@ def create_fretboard(nut_width: float, string_spacing_at_bridge: float,
         fretboard_body = create_fretboard_body(targetComp, sketch_yz, fretboard_end_sketch, fretboard_thickness)
         if fretboard_body:
             fretboard_body.name = final_component_name
+
+            # Create fret tang width sketch and project the fret construction lines
+            fret_tang_width_sketch = None
+            if fret_tang_width > 0:
+                fret_tang_width_sketch = sketches.add(xyPlane)
+                fret_tang_width_sketch.name = "Fret Tang Widths"
+
+                # Find and project all fret construction lines (excluding bridge end line)
+                fret_lines = []
+                for line in sketch.sketchCurves.sketchLines:
+                    # Find fret construction lines (perpendicular to centerline, construction lines)
+                    if line.isConstruction:
+                        start_x = line.startSketchPoint.geometry.x
+                        start_y = line.startSketchPoint.geometry.y
+                        end_x = line.endSketchPoint.geometry.x
+                        end_y = line.endSketchPoint.geometry.y
+
+                        # Check if this is a vertical line (fret line) by checking if X coords are same
+                        # Exclude the bridge end line (which is at -scale_length distance)
+                        if abs(start_x - end_x) < 0.0001 and abs(start_y + end_y) < 0.0001:
+                            # This is a fret line (vertical and centered on Y axis)
+                            # Skip the bridge end line by checking if it's at the scale length position
+                            if abs(start_x + scale_length) > 0.0001:  # Not at -scale_length
+                                fret_lines.append(line)
+
+                # Project the fret lines into the new sketch
+                if fret_lines:
+                    entities_to_project = adsk.core.ObjectCollection.create()
+                    for fret_line in fret_lines:
+                        entities_to_project.add(fret_line)
+                    projected_fret_lines = fret_tang_width_sketch.project(entities_to_project)
+
+                    # Create fret tang width profiles using the projected lines
+                    create_fret_width_sketch(
+                        fret_tang_width_sketch, params, nut_string_spacing, string_spacing_at_bridge,
+                        scale_length, fret_positions, fret_tang_width, projected_fret_lines
+                    )
+                else:
+                    app.log('Warning: Could not find fret construction lines to project')
 
             # Create binding bodies if we have the edge lines
             if left_inner_edge and right_inner_edge and binding_width > 0:
